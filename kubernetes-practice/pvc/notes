@@ -1,0 +1,597 @@
+# Kubernetes Training - Lesson 9: Persistent Volume Claim (PVC)
+
+## Recap
+
+Current architecture:
+
+```text
+Application
+     ↓
+PVC
+     ↓
+PV
+     ↓
+Physical Storage
+```
+
+You have already created:
+
+```text
+Persistent Volume (PV)
+```
+
+But it is still:
+
+```text
+STATUS = Available
+```
+
+because no application has requested it.
+
+Now we'll create a PVC that requests storage from Kubernetes.
+
+---
+
+# What is a PVC?
+
+PVC stands for:
+
+```text
+Persistent Volume Claim
+```
+
+Think of it like this:
+
+```text
+Developer
+
+↓
+
+"I need 1Gi Storage"
+
+↓
+
+PVC
+```
+
+Kubernetes searches for a matching PV.
+
+If found:
+
+```text
+PVC
+    ↓
+PV
+```
+
+becomes
+
+```text
+STATUS = Bound
+```
+
+---
+
+# Before PVC
+
+```text
+PV
+
+Status:
+
+Available
+```
+
+---
+
+# After PVC
+
+```text
+PVC
+
+↓
+
+PV
+
+Status:
+
+Bound
+```
+
+Now storage is reserved.
+
+---
+
+# Create Folder
+
+```text
+09-pvc/
+```
+
+Create:
+
+```text
+pvc.yaml
+```
+
+---
+
+# PVC YAML
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+
+metadata:
+  name: demo-pvc
+
+spec:
+  accessModes:
+    - ReadWriteOnce
+
+  resources:
+    requests:
+      storage: 1Gi
+```
+
+---
+
+# Understand Every Field
+
+## accessModes
+
+Must match the PV.
+
+Example:
+
+PV
+
+```yaml
+accessModes:
+  - ReadWriteOnce
+```
+
+PVC
+
+```yaml
+accessModes:
+  - ReadWriteOnce
+```
+
+If they don't match,
+
+PVC will remain:
+
+```text
+Pending
+```
+
+---
+
+## resources
+
+```yaml
+resources:
+  requests:
+      storage: 1Gi
+```
+
+Meaning:
+
+"I need 1Gi."
+
+Kubernetes searches for:
+
+```text
+PV
+
+capacity >= 1Gi
+```
+
+---
+
+# Create PVC
+
+```bash
+kubectl apply -f pvc.yaml
+```
+
+Expected:
+
+```text
+persistentvolumeclaim/demo-pvc created
+```
+
+---
+
+# Verify PVC
+
+```bash
+kubectl get pvc
+```
+
+Expected:
+
+```text
+NAME
+
+demo-pvc
+```
+
+Status:
+
+```text
+Bound
+```
+
+---
+
+# Verify PV
+
+```bash
+kubectl get pv
+```
+
+Notice:
+
+Old Status
+
+```text
+Available
+```
+
+becomes
+
+```text
+Bound
+```
+
+because the PVC has claimed the PV.
+
+---
+
+# Describe PVC
+
+```bash
+kubectl describe pvc demo-pvc
+```
+
+Observe:
+
+* Capacity
+* Access Mode
+* Volume Name
+* Status
+
+---
+
+# Describe PV
+
+```bash
+kubectl describe pv demo-pv
+```
+
+Notice:
+
+```text
+Claim:
+
+default/demo-pvc
+```
+
+Now the PV knows who is using it.
+
+---
+
+# What if No PV Exists?
+
+Delete your PV.
+
+Now create only the PVC.
+
+Check:
+
+```bash
+kubectl get pvc
+```
+
+Result:
+
+```text
+Pending
+```
+
+because Kubernetes cannot find a matching PV.
+
+---
+
+# What if Size Doesn't Match?
+
+PV
+
+```yaml
+storage: 1Gi
+```
+
+PVC
+
+```yaml
+storage: 5Gi
+```
+
+Result:
+
+```text
+Pending
+```
+
+No matching PV exists.
+
+---
+
+# What if Access Mode Doesn't Match?
+
+PV
+
+```yaml
+ReadWriteOnce
+```
+
+PVC
+
+```yaml
+ReadWriteMany
+```
+
+Result:
+
+```text
+Pending
+```
+
+Again, no suitable PV.
+
+---
+
+# Mount PVC Inside a Pod
+
+Now create:
+
+```yaml
+apiVersion: v1
+kind: Pod
+
+metadata:
+  name: pvc-demo
+
+spec:
+  containers:
+    - name: busybox
+      image: busybox
+      command: ["sleep","3600"]
+
+      volumeMounts:
+        - name: my-storage
+          mountPath: /data
+
+  volumes:
+    - name: my-storage
+
+      persistentVolumeClaim:
+        claimName: demo-pvc
+```
+
+Apply:
+
+```bash
+kubectl apply -f pod.yaml
+```
+
+---
+
+# Verify Storage
+
+Enter Pod:
+
+```bash
+kubectl exec -it pvc-demo -- sh
+```
+
+Create file:
+
+```bash
+echo "Persistent Storage" > /data/file.txt
+```
+
+Verify:
+
+```bash
+cat /data/file.txt
+```
+
+Exit:
+
+```bash
+exit
+```
+
+---
+
+# Test Persistence
+
+Delete Pod:
+
+```bash
+kubectl delete pod pvc-demo
+```
+
+Recreate:
+
+```bash
+kubectl apply -f pod.yaml
+```
+
+Enter again:
+
+```bash
+kubectl exec -it pvc-demo -- sh
+```
+
+Check:
+
+```bash
+cat /data/file.txt
+```
+
+Result:
+
+```text
+Persistent Storage
+```
+
+🎉 The file still exists because the data is stored in the PV, not inside the Pod.
+
+---
+
+# Useful Commands
+
+List PVCs
+
+```bash
+kubectl get pvc
+```
+
+Describe PVC
+
+```bash
+kubectl describe pvc demo-pvc
+```
+
+List PVs
+
+```bash
+kubectl get pv
+```
+
+Delete PVC
+
+```bash
+kubectl delete pvc demo-pvc
+```
+
+Delete PV
+
+```bash
+kubectl delete pv demo-pv
+```
+
+---
+
+# Interview Questions
+
+## Can a Pod use a PV directly?
+
+No.
+
+Pods use PVCs.
+
+---
+
+## What does a PVC do?
+
+It requests storage from Kubernetes.
+
+---
+
+## What happens when a matching PV is found?
+
+```text
+PVC
+
+↓
+
+PV
+
+↓
+
+Bound
+```
+
+---
+
+## Why was the file still present after recreating the Pod?
+
+Because the data was stored in the Persistent Volume through the PersistentVolumeClaim.
+
+---
+
+# Assignment
+
+### Task 1
+
+Create a PVC requesting:
+
+```yaml
+storage: 1Gi
+```
+
+Verify:
+
+```bash
+kubectl get pvc
+kubectl get pv
+```
+
+Ensure both show:
+
+```text
+Bound
+```
+
+---
+
+### Task 2
+
+Create the BusyBox Pod using the PVC.
+
+---
+
+### Task 3
+
+Create:
+
+```bash
+/data/test.txt
+```
+
+inside the Pod.
+
+---
+
+### Task 4
+
+Delete the Pod.
+
+Recreate it.
+
+Verify the file still exists.
+
+---
+
+# What Comes Next?
+
+Next lesson:
+
+```text
+StorageClass
+```
+
+Until now you manually created:
+
+PV
+
+↓
+
+PVC
+
+In real cloud environments (AWS EKS, GKE, AKS), engineers usually create only a PVC. A StorageClass automatically provisions a new Persistent Volume on demand. You'll learn how dynamic storage provisioning works and why StorageClasses are the preferred approach in production.

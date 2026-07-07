@@ -1,0 +1,591 @@
+    # Kubernetes Training - Lesson 19: Resource Requests & Limits
+
+## Why Do We Need Requests and Limits?
+
+Imagine a Kubernetes node with:
+
+```text
+Node
+├── CPU: 4 Cores
+└── Memory: 8 GB
+```
+
+You deploy three applications:
+
+```text
+Laravel App
+Spring Boot App
+Redis
+```
+
+What happens if one application suddenly starts consuming:
+
+* 100% CPU
+* All available memory
+
+Without limits:
+
+```text
+Laravel
+CPU: 3.8 Cores
+Memory: 7 GB
+
+Spring Boot
+❌ Starving
+
+Redis
+❌ Starving
+```
+
+One container can affect every other workload on the same node.
+
+---
+
+# The Solution
+
+Kubernetes allows you to define:
+
+* **Requests** → Minimum resources your application needs.
+* **Limits** → Maximum resources your application is allowed to use.
+
+Think of it like this:
+
+```text
+Request
+"I need at least this much."
+
+Limit
+"Never let me use more than this."
+```
+
+---
+
+# Requests vs Limits
+
+## Requests
+
+Used by the Kubernetes Scheduler.
+
+Example:
+
+```yaml
+requests:
+  cpu: "250m"
+  memory: "256Mi"
+```
+
+Meaning:
+
+"My application needs at least:
+
+* 0.25 CPU
+* 256 MB RAM"
+
+The scheduler only places the Pod on a node that has enough free resources.
+
+---
+
+## Limits
+
+Example:
+
+```yaml
+limits:
+  cpu: "500m"
+  memory: "512Mi"
+```
+
+Meaning:
+
+"My application cannot use more than:
+
+* 0.5 CPU
+* 512 MB RAM"
+
+If the application tries to exceed these limits:
+
+* CPU usage is throttled.
+* Memory overuse can result in the container being terminated with **OOMKilled**.
+
+---
+
+# Units
+
+## CPU
+
+```text
+1000m = 1 CPU Core
+```
+
+Examples:
+
+```text
+250m = 0.25 CPU
+
+500m = 0.5 CPU
+
+1000m = 1 CPU
+```
+
+---
+
+## Memory
+
+Common units:
+
+```text
+128Mi
+
+256Mi
+
+512Mi
+
+1Gi
+
+2Gi
+```
+
+Examples:
+
+```text
+1024Mi = 1Gi
+```
+
+---
+
+# Deployment Example
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: nginx
+
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: nginx
+
+  template:
+    metadata:
+      labels:
+        app: nginx
+
+    spec:
+      containers:
+        - name: nginx
+
+          image: nginx
+
+          resources:
+
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+```
+
+---
+
+# Understanding the YAML
+
+```yaml
+resources:
+```
+
+This section controls CPU and memory.
+
+Inside it:
+
+```yaml
+requests:
+```
+
+Used for scheduling.
+
+```yaml
+limits:
+```
+
+Used to prevent excessive resource usage.
+
+---
+
+# Apply
+
+```bash
+kubectl apply -f deployment.yaml
+```
+
+---
+
+# Verify
+
+Describe the Pod:
+
+```bash
+kubectl describe pod <pod-name>
+```
+
+Look for:
+
+```text
+Limits
+
+Requests
+```
+
+---
+
+# View in YAML
+
+```bash
+kubectl get deployment nginx -o yaml
+```
+
+Search for:
+
+```yaml
+resources:
+```
+
+---
+
+# What Happens if Memory Exceeds the Limit?
+
+Suppose:
+
+```yaml
+limits:
+  memory: "128Mi"
+```
+
+Your application suddenly uses:
+
+```text
+400Mi
+```
+
+Result:
+
+```text
+Container
+
+↓
+
+OOMKilled
+```
+
+OOM = Out Of Memory.
+
+Kubernetes terminates the container because it exceeded its memory limit.
+
+---
+
+# What Happens if CPU Exceeds the Limit?
+
+Example:
+
+```yaml
+limits:
+  cpu: "500m"
+```
+
+Application tries to use:
+
+```text
+2 CPUs
+```
+
+Result:
+
+```text
+CPU usage is throttled.
+```
+
+The container continues running but is prevented from using more CPU than allowed.
+
+---
+
+# Requests and Scheduling
+
+Suppose:
+
+```text
+Node
+
+CPU: 2 Cores
+```
+
+A Pod requests:
+
+```yaml
+requests:
+  cpu: "3000m"
+```
+
+That means:
+
+```text
+Needs 3 CPUs
+```
+
+The scheduler cannot place the Pod.
+
+Check:
+
+```bash
+kubectl describe pod <pod-name>
+```
+
+You'll see an event similar to:
+
+```text
+0/1 nodes are available:
+Insufficient cpu
+```
+
+This is a very common troubleshooting scenario.
+
+---
+
+# Best Practices
+
+✅ Always define requests.
+
+✅ Always define limits.
+
+✅ Start with conservative values.
+
+✅ Monitor actual usage.
+
+✅ Adjust values over time.
+
+Never leave production Pods without resource definitions.
+
+---
+
+# Useful Commands
+
+Create:
+
+```bash
+kubectl apply -f deployment.yaml
+```
+
+List Pods:
+
+```bash
+kubectl get pods
+```
+
+Describe Pod:
+
+```bash
+kubectl describe pod <pod-name>
+```
+
+View Deployment:
+
+```bash
+kubectl get deployment nginx -o yaml
+```
+
+Delete:
+
+```bash
+kubectl delete deployment nginx
+```
+
+---
+
+# Interview Questions
+
+## What is a resource request?
+
+The minimum CPU and memory required by a Pod.
+
+The scheduler uses requests to decide where the Pod can run.
+
+---
+
+## What is a resource limit?
+
+The maximum CPU and memory a container is allowed to consume.
+
+---
+
+## What happens if a Pod exceeds its memory limit?
+
+The container can be terminated with:
+
+```text
+OOMKilled
+```
+
+---
+
+## What happens if a Pod exceeds its CPU limit?
+
+CPU usage is throttled.
+
+The container usually continues running.
+
+---
+
+## Does the scheduler use limits?
+
+No.
+
+The scheduler uses **requests**, not limits.
+
+---
+
+# Assignment
+
+### Task 1
+
+Create a Deployment with:
+
+```yaml
+requests:
+  cpu: "250m"
+  memory: "256Mi"
+
+limits:
+  cpu: "500m"
+  memory: "512Mi"
+```
+
+Apply it and verify the resources with:
+
+```bash
+kubectl describe pod <pod-name>
+```
+
+---
+
+### Task 2
+
+Reduce the memory limit to:
+
+```yaml
+memory: "128Mi"
+```
+
+Redeploy the application.
+
+Observe how changing limits affects the Pod.
+
+---
+
+### Task 3
+
+Increase the CPU request to an unrealistically high value:
+
+```yaml
+requests:
+  cpu: "3000m"
+```
+
+Describe the Pod:
+
+```bash
+kubectl describe pod <pod-name>
+```
+
+Look for scheduling errors such as:
+
+```text
+Insufficient cpu
+```
+
+---
+
+### Task 4
+
+Compare these two Deployments:
+
+Deployment A:
+
+```yaml
+requests:
+  cpu: "100m"
+limits:
+  cpu: "200m"
+```
+
+Deployment B:
+
+```yaml
+requests:
+  cpu: "500m"
+limits:
+  cpu: "1000m"
+```
+
+Think about which application would be easier for the scheduler to place on a busy cluster and why.
+
+---
+
+# Production Example (Laravel)
+
+```yaml
+resources:
+
+  requests:
+    cpu: "250m"
+    memory: "512Mi"
+
+  limits:
+    cpu: "1000m"
+    memory: "1Gi"
+```
+
+These values are only examples. In a real application, you should base them on monitoring data and performance testing.
+
+---
+
+# Summary
+
+```text
+resources
+│
+├── requests
+│      ├── Used by Scheduler
+│      └── Minimum resources
+│
+└── limits
+       ├── Maximum resources
+       ├── CPU → Throttled
+       └── Memory → OOMKilled
+```
+
+---
+
+# What's Next?
+
+The next lesson is **Resource Quotas**.
+
+You've learned how to control resource usage for **one Pod**.
+
+Next, you'll learn how to control the total resources that **an entire namespace** can consume.
+
+For example:
+
+```text
+Namespace: development
+
+Maximum:
+- 4 CPUs
+- 8 Gi Memory
+- 20 Pods
+```
+
+This prevents one team or project from consuming all the cluster's resources and is widely used in shared production environments.

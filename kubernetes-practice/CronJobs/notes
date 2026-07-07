@@ -1,0 +1,615 @@
+# Kubernetes Training - Lesson 14: CronJobs
+
+## Recap
+
+A Job runs **once**.
+
+Example:
+
+```text
+Run Database Migration
+
+↓
+
+Completed
+```
+
+But many tasks must run repeatedly.
+
+Examples:
+
+* Daily database backup
+* Laravel Scheduler
+* Generate reports every midnight
+* Clean temporary files every hour
+* Send reminder emails every morning
+
+For these recurring tasks, Kubernetes provides **CronJobs**.
+
+---
+
+# What is a CronJob?
+
+A CronJob creates Jobs on a schedule.
+
+Architecture:
+
+```text
+CronJob
+      ↓
+Creates Job
+      ↓
+Job Creates Pod
+      ↓
+Pod Executes Task
+      ↓
+Completed
+```
+
+Notice:
+
+A CronJob never runs Pods directly.
+
+It creates Jobs.
+
+Jobs create Pods.
+
+---
+
+# Real Production Examples
+
+Laravel
+
+```bash
+php artisan schedule:run
+```
+
+Every minute.
+
+---
+
+Database Backup
+
+```bash
+mysqldump
+```
+
+Every night.
+
+---
+
+Log Cleanup
+
+```bash
+rm -rf /tmp/*
+```
+
+Every Sunday.
+
+---
+
+Report Generation
+
+Every Monday at 9 AM.
+
+---
+
+# Cron Schedule Format
+
+CronJobs use standard Linux cron syntax.
+
+```text
+* * * * *
+
+│ │ │ │ │
+
+│ │ │ │ └── Day of Week (0-6)
+
+│ │ │ └──── Month
+
+│ │ └────── Day of Month
+
+│ └──────── Hour
+
+└────────── Minute
+```
+
+---
+
+# Common Examples
+
+Every minute
+
+```text
+* * * * *
+```
+
+Every 5 minutes
+
+```text
+*/5 * * * *
+```
+
+Every hour
+
+```text
+0 * * * *
+```
+
+Every day at midnight
+
+```text
+0 0 * * *
+```
+
+Every Sunday
+
+```text
+0 0 * * 0
+```
+
+---
+
+# Create First CronJob
+
+Create folder:
+
+```text
+14-cronjobs/
+```
+
+Create:
+
+```text
+cronjob.yaml
+```
+
+```yaml
+apiVersion: batch/v1
+kind: CronJob
+
+metadata:
+  name: hello-cronjob
+
+spec:
+  schedule: "*/1 * * * *"
+
+  jobTemplate:
+
+    spec:
+
+      template:
+
+        spec:
+
+          containers:
+
+            - name: busybox
+
+              image: busybox
+
+              command:
+
+                - /bin/sh
+
+                - -c
+
+                - date
+
+          restartPolicy: Never
+```
+
+---
+
+# Understand Every Field
+
+## schedule
+
+```yaml
+schedule: "*/1 * * * *"
+```
+
+Meaning:
+
+Run every minute.
+
+---
+
+## jobTemplate
+
+Notice:
+
+```yaml
+jobTemplate:
+```
+
+Inside this is exactly the same YAML you learned for a Job.
+
+CronJob simply creates Jobs repeatedly.
+
+---
+
+# Create CronJob
+
+```bash
+kubectl apply -f cronjob.yaml
+```
+
+---
+
+# Verify
+
+List CronJobs:
+
+```bash
+kubectl get cronjobs
+```
+
+Shortcut:
+
+```bash
+kubectl get cj
+```
+
+Expected:
+
+```text
+NAME
+
+hello-cronjob
+```
+
+---
+
+# Watch Jobs
+
+Run:
+
+```bash
+kubectl get jobs --watch
+```
+
+Every minute you'll see:
+
+```text
+hello-cronjob-12345
+
+↓
+
+Completed
+
+↓
+
+hello-cronjob-67890
+
+↓
+
+Completed
+```
+
+Each execution creates a new Job.
+
+---
+
+# Watch Pods
+
+```bash
+kubectl get pods --watch
+```
+
+You'll see:
+
+```text
+Completed
+
+Completed
+
+Completed
+```
+
+A new Pod is created every minute.
+
+---
+
+# View Logs
+
+List Jobs:
+
+```bash
+kubectl get jobs
+```
+
+Find a Job.
+
+Then:
+
+```bash
+kubectl logs job/<job-name>
+```
+
+Output:
+
+```text
+Mon Aug 18 10:20:00 UTC
+```
+
+because the command was:
+
+```bash
+date
+```
+
+---
+
+# Describe CronJob
+
+```bash
+kubectl describe cronjob hello-cronjob
+```
+
+Observe:
+
+* Schedule
+* Last Schedule Time
+* Active Jobs
+* Events
+
+---
+
+# Suspend a CronJob
+
+Pause execution:
+
+```yaml
+spec:
+
+  suspend: true
+```
+
+Apply:
+
+```bash
+kubectl apply -f cronjob.yaml
+```
+
+No new Jobs will be created.
+
+Resume:
+
+```yaml
+suspend: false
+```
+
+---
+
+# Delete CronJob
+
+```bash
+kubectl delete cronjob hello-cronjob
+```
+
+Existing completed Jobs remain unless deleted.
+
+Delete Jobs:
+
+```bash
+kubectl delete jobs --all
+```
+
+---
+
+# Useful Commands
+
+Create:
+
+```bash
+kubectl apply -f cronjob.yaml
+```
+
+List:
+
+```bash
+kubectl get cronjobs
+```
+
+Watch Jobs:
+
+```bash
+kubectl get jobs --watch
+```
+
+Watch Pods:
+
+```bash
+kubectl get pods --watch
+```
+
+Logs:
+
+```bash
+kubectl logs job/<job-name>
+```
+
+Describe:
+
+```bash
+kubectl describe cronjob hello-cronjob
+```
+
+Delete:
+
+```bash
+kubectl delete cronjob hello-cronjob
+```
+
+---
+
+# Production Example (Laravel)
+
+Instead of:
+
+```yaml
+command:
+
+- date
+```
+
+You could run:
+
+```yaml
+command:
+
+- php
+
+- artisan
+
+- schedule:run
+```
+
+Schedule:
+
+```yaml
+schedule: "* * * * *"
+```
+
+This is how many Laravel applications execute scheduled commands inside Kubernetes.
+
+---
+
+# Interview Questions
+
+## Difference Between Job and CronJob
+
+Job:
+
+```text
+Runs Once
+```
+
+CronJob:
+
+```text
+Runs On Schedule
+```
+
+---
+
+## Does a CronJob create Pods?
+
+No.
+
+It creates Jobs.
+
+Jobs create Pods.
+
+---
+
+## What cron expression runs every minute?
+
+```text
+* * * * *
+```
+
+---
+
+## What cron expression runs every 5 minutes?
+
+```text
+*/5 * * * *
+```
+
+---
+
+# Assignment
+
+### Task 1
+
+Create the CronJob.
+
+Verify:
+
+```bash
+kubectl get cronjobs
+```
+
+---
+
+### Task 2
+
+Watch Jobs:
+
+```bash
+kubectl get jobs --watch
+```
+
+Observe a new Job every minute.
+
+---
+
+### Task 3
+
+Watch Pods:
+
+```bash
+kubectl get pods --watch
+```
+
+Observe Completed Pods.
+
+---
+
+### Task 4
+
+View logs:
+
+```bash
+kubectl logs job/<job-name>
+```
+
+Confirm the `date` command ran successfully.
+
+---
+
+### Task 5
+
+Pause the CronJob:
+
+```yaml
+suspend: true
+```
+
+Verify no new Jobs are created.
+
+Resume it and confirm Jobs start again.
+
+---
+
+# Workload Controllers Summary
+
+| Controller  | Purpose                             | Typical Use                                     |
+| ----------- | ----------------------------------- | ----------------------------------------------- |
+| Pod         | Single Pod                          | Testing, debugging                              |
+| Deployment  | Long-running stateless applications | Laravel, React, APIs                            |
+| ReplicaSet  | Maintain Pod count                  | Managed by Deployments                          |
+| StatefulSet | Stateful applications               | MySQL, PostgreSQL, MongoDB                      |
+| DaemonSet   | One Pod per node                    | Logging, monitoring, security                   |
+| Job         | Run once and complete               | Database migrations, imports, backups           |
+| CronJob     | Run Jobs on a schedule              | Laravel Scheduler, daily backups, cleanup tasks |
+
+---
+
+# 🎉 Milestone Reached
+
+You now understand **all major Kubernetes workload controllers**.
+
+The next phase is **application configuration**, where you'll learn:
+
+1. **ConfigMaps** – Store non-sensitive configuration (app settings, URLs, feature flags).
+2. **Secrets** – Store sensitive data (database passwords, API keys, tokens).
+3. How to inject both as:
+
+   * Environment variables
+   * Mounted files
+4. Best practices used in production applications.
+
+This is where we'll start building applications that look much closer to real production deployments.

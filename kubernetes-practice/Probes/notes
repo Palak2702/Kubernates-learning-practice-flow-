@@ -1,0 +1,666 @@
+# Kubernetes Training - Lesson 21: Kubernetes Health Probes (Liveness, Readiness & Startup)
+
+## Why Do We Need Probes?
+
+Suppose you have an application running in a Pod.
+
+```text
+Browser
+    │
+Service
+    │
+Pod
+```
+
+Everything looks fine.
+
+Now imagine the application crashes internally.
+
+Examples:
+
+* Infinite loop
+* Deadlock
+* Database connection stuck
+* Application stops responding
+
+The container is still running.
+
+```text
+Container Status = Running ✅
+```
+
+But the application is actually unusable.
+
+Without probes:
+
+* Kubernetes thinks everything is healthy.
+* Users continue to receive errors.
+
+Probes solve this problem.
+
+---
+
+# Three Types of Probes
+
+Kubernetes provides three health checks:
+
+```text
+Startup Probe
+        │
+        ▼
+Liveness Probe
+        │
+        ▼
+Readiness Probe
+```
+
+Each has a different responsibility.
+
+---
+
+# 1. Liveness Probe
+
+## Purpose
+
+Checks:
+
+> "Is my application still alive?"
+
+If the answer is **No**:
+
+```text
+Kubernetes
+      │
+Restart Container
+```
+
+---
+
+## Example
+
+Suppose your Spring Boot application gets stuck because of a deadlock.
+
+Container:
+
+```text
+Running
+```
+
+Application:
+
+```text
+Not Responding
+```
+
+Liveness probe fails several times.
+
+Result:
+
+```text
+Restart Container
+```
+
+---
+
+## YAML Example
+
+```yaml
+livenessProbe:
+
+  httpGet:
+    path: /health
+    port: 8080
+
+  initialDelaySeconds: 10
+
+  periodSeconds: 5
+
+  failureThreshold: 3
+```
+
+---
+
+## Understanding the Fields
+
+### initialDelaySeconds
+
+Wait before the first health check.
+
+```yaml
+initialDelaySeconds: 10
+```
+
+Application gets 10 seconds to start.
+
+---
+
+### periodSeconds
+
+Check every:
+
+```yaml
+periodSeconds: 5
+```
+
+Every 5 seconds.
+
+---
+
+### failureThreshold
+
+```yaml
+failureThreshold: 3
+```
+
+If the health check fails 3 consecutive times:
+
+Restart the container.
+
+---
+
+# 2. Readiness Probe
+
+## Purpose
+
+Checks:
+
+> "Can this Pod receive traffic?"
+
+If the answer is **No**:
+
+```text
+Service
+
+↓
+
+Stops Sending Requests
+
+↓
+
+Pod Still Running
+```
+
+Notice:
+
+The Pod is NOT restarted.
+
+It is simply removed from the Service's endpoints until it becomes ready again.
+
+---
+
+## Example
+
+Database is temporarily unavailable.
+
+Application starts but cannot process requests.
+
+Readiness probe fails.
+
+Result:
+
+```text
+Browser
+
+↓
+
+Service
+
+↓
+
+Healthy Pods Only
+```
+
+Users are not routed to the unhealthy Pod.
+
+---
+
+## YAML
+
+```yaml
+readinessProbe:
+
+  httpGet:
+    path: /ready
+    port: 8080
+
+  initialDelaySeconds: 5
+
+  periodSeconds: 5
+```
+
+---
+
+# 3. Startup Probe
+
+Some applications start slowly.
+
+Examples:
+
+* Spring Boot
+* Large Java applications
+* Applications running database migrations
+
+Without a Startup Probe:
+
+```text
+Application Starting...
+
+↓
+
+Liveness Probe Runs
+
+↓
+
+Fails
+
+↓
+
+Container Restarted
+
+↓
+
+Never Finishes Starting
+```
+
+This creates a restart loop.
+
+---
+
+Startup Probe solves this.
+
+```text
+Startup Probe
+
+↓
+
+Wait Until Startup Completes
+
+↓
+
+Enable Liveness
+
+↓
+
+Enable Readiness
+```
+
+---
+
+## YAML
+
+```yaml
+startupProbe:
+
+  httpGet:
+    path: /health
+    port: 8080
+
+  failureThreshold: 30
+
+  periodSeconds: 10
+```
+
+Meaning:
+
+Kubernetes allows up to:
+
+```text
+30 × 10 seconds = 300 seconds
+```
+
+for the application to start.
+
+---
+
+# Execution Order
+
+```text
+Container Starts
+       │
+       ▼
+Startup Probe
+       │
+       ▼
+Application Started
+       │
+       ▼
+Readiness Probe
+       │
+       ▼
+Service Sends Traffic
+       │
+       ▼
+Liveness Probe
+       │
+Keeps Checking
+```
+
+---
+
+# Complete Deployment Example
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: web-app
+
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: web
+
+  template:
+    metadata:
+      labels:
+        app: web
+
+    spec:
+      containers:
+        - name: web
+
+          image: nginx
+
+          ports:
+            - containerPort: 80
+
+          startupProbe:
+            httpGet:
+              path: /
+              port: 80
+            failureThreshold: 30
+            periodSeconds: 10
+
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 5
+
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 15
+            periodSeconds: 10
+```
+
+---
+
+# Other Probe Types
+
+You are not limited to HTTP.
+
+## HTTP Probe
+
+```yaml
+httpGet:
+```
+
+Most common for web applications.
+
+---
+
+## TCP Probe
+
+```yaml
+tcpSocket:
+  port: 3306
+```
+
+Useful for databases.
+
+---
+
+## Command Probe
+
+```yaml
+exec:
+  command:
+    - cat
+    - /tmp/healthy
+```
+
+Runs a command inside the container.
+
+Useful for custom health checks.
+
+---
+
+# Useful Commands
+
+Apply:
+
+```bash
+kubectl apply -f deployment.yaml
+```
+
+List Pods:
+
+```bash
+kubectl get pods
+```
+
+Describe Pod:
+
+```bash
+kubectl describe pod <pod-name>
+```
+
+Look for:
+
+```text
+Liveness
+
+Readiness
+
+Startup
+
+Events
+```
+
+Watch Pod:
+
+```bash
+kubectl get pods -w
+```
+
+Logs:
+
+```bash
+kubectl logs <pod-name>
+```
+
+---
+
+# Production Example (Laravel)
+
+A Laravel application might expose a health endpoint such as:
+
+```text
+/health
+```
+
+Deployment:
+
+```yaml
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 80
+
+readinessProbe:
+  httpGet:
+    path: /health
+    port: 80
+```
+
+If the application cannot connect to Redis or MySQL and returns an unhealthy status, Kubernetes stops sending traffic to that Pod until it recovers.
+
+---
+
+# Interview Questions
+
+## Difference Between Liveness and Readiness
+
+**Liveness Probe**
+
+* Checks if the application is alive.
+* Failure → Container restarted.
+
+**Readiness Probe**
+
+* Checks if the application can receive traffic.
+* Failure → Pod removed from Service endpoints.
+
+---
+
+## When should you use a Startup Probe?
+
+For applications that take a long time to start, preventing unnecessary restarts during initialization.
+
+---
+
+## Can a Pod be Running but Not Ready?
+
+Yes.
+
+The container can be running while the Readiness Probe is failing.
+
+In that case, the Service does not send traffic to it.
+
+---
+
+## Which probe restarts the container?
+
+Only the **Liveness Probe**.
+
+---
+
+# Assignment
+
+### Task 1
+
+Create a Deployment with a simple HTTP-based liveness probe.
+
+Verify:
+
+```bash
+kubectl describe pod <pod-name>
+```
+
+Observe the probe configuration.
+
+---
+
+### Task 2
+
+Add a readiness probe.
+
+Run:
+
+```bash
+kubectl get endpoints
+```
+
+Observe how the Pod appears in the Service endpoints only after it becomes ready.
+
+---
+
+### Task 3
+
+Add a startup probe.
+
+Increase:
+
+```yaml
+failureThreshold: 30
+periodSeconds: 10
+```
+
+Understand how Kubernetes allows additional startup time before running liveness checks.
+
+---
+
+### Task 4
+
+Experiment with incorrect probe settings.
+
+For example:
+
+```yaml
+livenessProbe:
+  httpGet:
+    path: /does-not-exist
+```
+
+Watch:
+
+```bash
+kubectl get pods -w
+```
+
+Observe the container restarting because the liveness check continuously fails.
+
+---
+
+# Summary
+
+```text
+Startup Probe
+        │
+Checks if the application has finished starting
+        │
+        ▼
+Readiness Probe
+        │
+Checks if the Pod can receive traffic
+        │
+        ▼
+Liveness Probe
+        │
+Checks if the application is still healthy
+        │
+Restarts the container if necessary
+```
+
+---
+
+# 🎉 Core Kubernetes Complete
+
+You have now learned:
+
+* Namespaces
+* Pods
+* Deployments
+* ReplicaSets
+* StatefulSets
+* DaemonSets
+* Jobs
+* CronJobs
+* Services
+* Storage (PV, PVC, StorageClass)
+* ConfigMaps
+* Secrets
+* Ingress
+* Annotations
+* Resource Requests & Limits
+* Resource Quotas
+* Health Probes
+
+---
+
+# What's Next?
+
+The final advanced scheduling and scaling topics are:
+
+1. **Horizontal Pod Autoscaler (HPA)** – Automatically scales the number of Pods based on CPU or memory usage.
+2. **Vertical Pod Autoscaler (VPA)** – Automatically adjusts CPU and memory requests/limits for Pods.
+3. **Node Affinity** – Schedules Pods onto specific nodes based on labels.
+4. **Taints & Tolerations** – Prevents Pods from running on certain nodes unless explicitly allowed.
+
+After these four topics, we'll build a complete **production-style 3-tier Kubernetes application** that combines nearly every concept you've learned into one realistic project.

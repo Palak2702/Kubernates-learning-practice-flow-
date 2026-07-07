@@ -1,0 +1,565 @@
+# Kubernetes Training - Lesson 13: Jobs
+
+## Recap
+
+Until now, every workload controller you've learned is designed to keep Pods running continuously.
+
+```text
+Deployment
+      ↓
+Runs Forever
+```
+
+```text
+StatefulSet
+      ↓
+Runs Forever
+```
+
+```text
+DaemonSet
+      ↓
+Runs Forever
+```
+
+But not every task should run forever.
+
+Some tasks need to:
+
+* Run once
+* Complete successfully
+* Exit
+
+This is where **Jobs** come in.
+
+---
+
+# What is a Job?
+
+A Job ensures that a task runs until it completes successfully.
+
+Think of it as:
+
+```text
+Start Pod
+      ↓
+Run Task
+      ↓
+Task Completed
+      ↓
+Pod Stops
+      ↓
+Job = Completed
+```
+
+Unlike a Deployment, Kubernetes does **not** restart the Pod after successful completion.
+
+---
+
+# Real Production Examples
+
+Jobs are commonly used for:
+
+* Laravel database migrations (`php artisan migrate`)
+* Database initialization
+* Data import/export
+* Backup restoration
+* Sending one-time reports
+* Batch processing
+* Running scripts before an application starts
+
+---
+
+# Deployment vs Job
+
+Deployment:
+
+```text
+Start Pod
+      ↓
+Pod Keeps Running
+```
+
+Job:
+
+```text
+Start Pod
+      ↓
+Run Task
+      ↓
+Exit Successfully
+      ↓
+Completed
+```
+
+---
+
+# Create Your First Job
+
+Create folder:
+
+```text
+13-jobs/
+```
+
+Create file:
+
+```text
+job.yaml
+```
+
+```yaml
+apiVersion: batch/v1
+kind: Job
+
+metadata:
+  name: hello-job
+
+spec:
+  template:
+    spec:
+      containers:
+        - name: hello
+          image: busybox
+          command:
+            - /bin/sh
+            - -c
+            - echo "Hello Kubernetes Job"
+
+      restartPolicy: Never
+```
+
+---
+
+# Understand Every Field
+
+## apiVersion
+
+```yaml
+batch/v1
+```
+
+Jobs belong to the **batch** API group.
+
+---
+
+## kind
+
+```yaml
+Job
+```
+
+Tells Kubernetes to create a Job resource.
+
+---
+
+## template
+
+Exactly like a Deployment.
+
+This is the Pod template the Job will create.
+
+---
+
+## command
+
+```yaml
+command:
+  - /bin/sh
+  - -c
+  - echo "Hello Kubernetes Job"
+```
+
+Instead of starting a web server, this Pod simply executes one command.
+
+---
+
+## restartPolicy
+
+```yaml
+restartPolicy: Never
+```
+
+Required for Jobs.
+
+If the container exits successfully, Kubernetes marks the Job as complete.
+
+If the container fails, Kubernetes can create another Pod depending on Job settings.
+
+---
+
+# Create Job
+
+```bash
+kubectl apply -f job.yaml
+```
+
+---
+
+# Verify
+
+```bash
+kubectl get jobs
+```
+
+Example:
+
+```text
+NAME        COMPLETIONS   DURATION
+
+hello-job   1/1           5s
+```
+
+---
+
+# Check Pods
+
+```bash
+kubectl get pods
+```
+
+Notice:
+
+The Pod status becomes:
+
+```text
+Completed
+```
+
+not
+
+```text
+Running
+```
+
+---
+
+# View Logs
+
+Since the Pod exited, logs are very important.
+
+```bash
+kubectl logs job/hello-job
+```
+
+or
+
+```bash
+kubectl logs <pod-name>
+```
+
+Output:
+
+```text
+Hello Kubernetes Job
+```
+
+---
+
+# Describe Job
+
+```bash
+kubectl describe job hello-job
+```
+
+Study:
+
+* Completions
+* Duration
+* Events
+
+---
+
+# Delete Job
+
+```bash
+kubectl delete job hello-job
+```
+
+Observe that the Job and its Pods are removed.
+
+---
+
+# Failed Job Example
+
+Modify the command:
+
+```yaml
+command:
+  - /bin/sh
+  - -c
+  - exit 1
+```
+
+Apply again.
+
+Check:
+
+```bash
+kubectl get jobs
+kubectl get pods
+```
+
+You'll see the Job fail.
+
+Describe it:
+
+```bash
+kubectl describe job hello-job
+```
+
+Observe how Kubernetes retries the failed task.
+
+---
+
+# Retry Behavior
+
+By default, Kubernetes retries failed Jobs.
+
+You can control this with:
+
+```yaml
+backoffLimit: 3
+```
+
+Example:
+
+```yaml
+spec:
+  backoffLimit: 3
+```
+
+Meaning:
+
+```text
+Fail
+
+↓
+
+Retry 1
+
+↓
+
+Retry 2
+
+↓
+
+Retry 3
+
+↓
+
+Job Failed
+```
+
+---
+
+# Parallel Jobs
+
+Jobs can also run multiple Pods simultaneously.
+
+Example:
+
+```yaml
+spec:
+  completions: 5
+
+  parallelism: 2
+```
+
+Meaning:
+
+```text
+Need 5 successful executions
+
+Run 2 Pods at a time
+```
+
+This is useful for processing large datasets.
+
+---
+
+# Commands to Practice
+
+Create:
+
+```bash
+kubectl apply -f job.yaml
+```
+
+List Jobs:
+
+```bash
+kubectl get jobs
+```
+
+Describe:
+
+```bash
+kubectl describe job hello-job
+```
+
+View Logs:
+
+```bash
+kubectl logs job/hello-job
+```
+
+Delete:
+
+```bash
+kubectl delete job hello-job
+```
+
+---
+
+# Interview Questions
+
+## When should you use a Job?
+
+For one-time tasks that should complete and then stop.
+
+---
+
+## Can a Job restart a failed Pod?
+
+Yes.
+
+It retries failed executions until the backoff limit is reached.
+
+---
+
+## Why does a Job use `restartPolicy: Never`?
+
+Because the Job controller—not the Pod—is responsible for handling retries.
+
+---
+
+## Difference Between Deployment and Job
+
+Deployment:
+
+```text
+Runs forever
+```
+
+Job:
+
+```text
+Runs until successful completion
+```
+
+---
+
+# Assignment
+
+### Task 1
+
+Create the `hello-job`.
+
+Verify:
+
+```bash
+kubectl get jobs
+kubectl get pods
+```
+
+Confirm the Pod reaches:
+
+```text
+Completed
+```
+
+---
+
+### Task 2
+
+View the logs:
+
+```bash
+kubectl logs job/hello-job
+```
+
+---
+
+### Task 3
+
+Modify the Job:
+
+```yaml
+command:
+  - /bin/sh
+  - -c
+  - exit 1
+```
+
+Observe:
+
+* Job status
+* Pod status
+* Retry behavior
+
+---
+
+### Task 4
+
+Add:
+
+```yaml
+backoffLimit: 2
+```
+
+Watch how Kubernetes retries exactly two times before marking the Job as failed.
+
+---
+
+# What You've Learned
+
+```text
+Pod
+      ↓
+One Pod
+
+Deployment
+      ↓
+Long-running application
+
+StatefulSet
+      ↓
+Stateful application
+
+DaemonSet
+      ↓
+One Pod per Node
+
+Job
+      ↓
+Run Once
+Complete
+Exit
+```
+
+---
+
+# Next Lesson
+
+Next we'll learn **CronJobs**.
+
+A CronJob is built on top of a Job.
+
+```text
+CronJob
+      ↓
+Creates Jobs
+      ↓
+Jobs Create Pods
+```
+
+This is how Kubernetes runs scheduled tasks like:
+
+* Nightly database backups
+* Sending daily emails
+* Cleaning temporary files
+* Running Laravel Scheduler (`php artisan schedule:run`)
+* Weekly report generation
+
+CronJobs are heavily used in production and CI/CD pipelines.

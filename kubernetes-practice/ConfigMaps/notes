@@ -1,0 +1,584 @@
+# Kubernetes Training - Lesson 15: ConfigMaps
+
+## Recap
+
+Suppose you have a Laravel application.
+
+Your `.env` file contains:
+
+```env
+APP_NAME=MyApp
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://example.com
+```
+
+Should these values be hardcoded inside the Docker image?
+
+❌ No.
+
+Should they be written directly inside the Deployment YAML?
+
+❌ Also no.
+
+Instead, Kubernetes provides:
+
+```text
+ConfigMap
+```
+
+---
+
+# What is a ConfigMap?
+
+A ConfigMap stores **non-sensitive configuration** outside of your application.
+
+Think:
+
+```text
+Application
+      ↓
+Reads Configuration
+      ↓
+ConfigMap
+```
+
+Your application becomes portable.
+
+The same image can run in:
+
+* Development
+* Testing
+* Staging
+* Production
+
+Only the ConfigMap changes.
+
+---
+
+# ConfigMap vs Secret
+
+ConfigMap stores:
+
+```text
+Application Name
+
+Environment
+
+URLs
+
+Feature Flags
+
+Port Numbers
+```
+
+Secret stores:
+
+```text
+Database Password
+
+API Keys
+
+JWT Secret
+
+AWS Credentials
+
+Tokens
+```
+
+We'll learn Secrets in the next lesson.
+
+---
+
+# Ways to Create ConfigMaps
+
+There are three common methods.
+
+### 1. YAML File ✅ (Most common)
+
+### 2. Literal Values
+
+```bash
+kubectl create configmap app-config \
+  --from-literal=APP_NAME=Laravel
+```
+
+### 3. File
+
+```bash
+kubectl create configmap nginx-config \
+  --from-file=nginx.conf
+```
+
+In production, YAML files are the preferred approach because they can be version-controlled in Git.
+
+---
+
+# Create Your First ConfigMap
+
+Create folder:
+
+```text
+15-configmaps/
+```
+
+Create file:
+
+```text
+configmap.yaml
+```
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: app-config
+
+data:
+  APP_NAME: "Laravel App"
+
+  APP_ENV: "development"
+
+  APP_DEBUG: "true"
+
+  APP_PORT: "8000"
+```
+
+---
+
+# Apply
+
+```bash
+kubectl apply -f configmap.yaml
+```
+
+---
+
+# Verify
+
+```bash
+kubectl get configmaps
+```
+
+Shortcut:
+
+```bash
+kubectl get cm
+```
+
+Expected:
+
+```text
+NAME
+
+app-config
+```
+
+---
+
+# Describe ConfigMap
+
+```bash
+kubectl describe configmap app-config
+```
+
+Observe:
+
+```text
+APP_NAME
+
+APP_ENV
+
+APP_DEBUG
+
+APP_PORT
+```
+
+---
+
+# Export YAML
+
+```bash
+kubectl get cm app-config -o yaml
+```
+
+This is useful for debugging or backing up configurations.
+
+---
+
+# Using ConfigMap as Environment Variables
+
+Deployment:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: nginx-config-demo
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: nginx
+
+  template:
+    metadata:
+      labels:
+        app: nginx
+
+    spec:
+      containers:
+        - name: nginx
+
+          image: nginx
+
+          env:
+            - name: APP_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: APP_NAME
+
+            - name: APP_ENV
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: APP_ENV
+```
+
+Notice:
+
+```yaml
+valueFrom:
+```
+
+Instead of writing:
+
+```yaml
+value: Laravel
+```
+
+Kubernetes reads the value from the ConfigMap.
+
+---
+
+# Verify Environment Variables
+
+Find Pod:
+
+```bash
+kubectl get pods
+```
+
+Enter:
+
+```bash
+kubectl exec -it <pod-name> -- sh
+```
+
+Run:
+
+```bash
+printenv
+```
+
+or
+
+```bash
+echo $APP_NAME
+
+echo $APP_ENV
+```
+
+Output:
+
+```text
+Laravel App
+
+development
+```
+
+---
+
+# Import Entire ConfigMap
+
+Instead of importing one variable at a time:
+
+```yaml
+envFrom:
+  - configMapRef:
+      name: app-config
+```
+
+Now all keys become environment variables.
+
+This is very common in production.
+
+---
+
+# Mount ConfigMap as Files
+
+Sometimes applications expect configuration files.
+
+Example:
+
+```text
+nginx.conf
+
+application.properties
+
+config.yaml
+```
+
+Instead of environment variables, mount the ConfigMap.
+
+```yaml
+volumes:
+  - name: config-volume
+
+    configMap:
+      name: app-config
+
+containers:
+  - name: nginx
+
+    image: nginx
+
+    volumeMounts:
+      - name: config-volume
+
+        mountPath: /config
+```
+
+Inside the Pod:
+
+```bash
+ls /config
+```
+
+You'll see:
+
+```text
+APP_NAME
+
+APP_ENV
+
+APP_DEBUG
+
+APP_PORT
+```
+
+Each key becomes a file.
+
+---
+
+# Updating a ConfigMap
+
+Modify:
+
+```yaml
+APP_ENV: production
+```
+
+Apply:
+
+```bash
+kubectl apply -f configmap.yaml
+```
+
+The ConfigMap updates.
+
+**Important:**
+
+Pods using ConfigMaps as environment variables **do not automatically restart**.
+
+You typically restart the Deployment:
+
+```bash
+kubectl rollout restart deployment nginx-config-demo
+```
+
+If mounted as files, updates may be reflected automatically depending on the application and how it reads the files.
+
+---
+
+# Useful Commands
+
+Create:
+
+```bash
+kubectl apply -f configmap.yaml
+```
+
+List:
+
+```bash
+kubectl get cm
+```
+
+Describe:
+
+```bash
+kubectl describe cm app-config
+```
+
+Export:
+
+```bash
+kubectl get cm app-config -o yaml
+```
+
+Delete:
+
+```bash
+kubectl delete cm app-config
+```
+
+---
+
+# Production Example
+
+Laravel Deployment
+
+```yaml
+envFrom:
+  - configMapRef:
+      name: laravel-config
+```
+
+ConfigMap:
+
+```yaml
+data:
+  APP_NAME: Laravel
+  APP_ENV: production
+  APP_DEBUG: "false"
+  CACHE_DRIVER: redis
+  QUEUE_CONNECTION: redis
+```
+
+Notice that there are **no passwords** here.
+
+Those belong in a Secret.
+
+---
+
+# Interview Questions
+
+## What is a ConfigMap?
+
+A Kubernetes object used to store **non-sensitive configuration** separately from the application image.
+
+---
+
+## Can ConfigMaps store passwords?
+
+No.
+
+Use a Secret for sensitive information.
+
+---
+
+## How can a Pod use a ConfigMap?
+
+* As environment variables
+* As mounted files (volumes)
+
+---
+
+## Why use ConfigMaps?
+
+To separate configuration from application code and Docker images.
+
+---
+
+# Assignment
+
+### Task 1
+
+Create `app-config` with:
+
+* APP_NAME
+* APP_ENV
+* APP_DEBUG
+* APP_PORT
+
+Verify:
+
+```bash
+kubectl get cm
+kubectl describe cm app-config
+```
+
+---
+
+### Task 2
+
+Create a Deployment that imports the ConfigMap using:
+
+```yaml
+envFrom:
+```
+
+Enter the Pod and verify:
+
+```bash
+printenv
+```
+
+---
+
+### Task 3
+
+Update:
+
+```yaml
+APP_ENV: production
+```
+
+Apply the ConfigMap.
+
+Restart the Deployment:
+
+```bash
+kubectl rollout restart deployment nginx-config-demo
+```
+
+Verify the updated value inside the Pod.
+
+---
+
+### Task 4
+
+Create another Deployment that mounts the ConfigMap as files.
+
+Enter the Pod and inspect:
+
+```bash
+ls /config
+
+cat /config/APP_NAME
+```
+
+Understand the difference between **environment variable injection** and **volume mounting**.
+
+---
+
+# What Comes Next?
+
+Next we'll learn **Secrets**.
+
+You'll discover:
+
+* Why Base64 encoding is **not encryption**
+* Different Secret types
+* Creating Secrets from YAML and CLI
+* Using Secrets as environment variables
+* Mounting Secrets as files
+* Best practices for storing database passwords, API keys, and cloud credentials
+
+Together, **ConfigMaps + Secrets** form the foundation of application configuration in Kubernetes.

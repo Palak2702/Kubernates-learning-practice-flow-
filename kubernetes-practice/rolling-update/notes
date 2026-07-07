@@ -1,0 +1,506 @@
+Excellent. Now we reach one of the most important production concepts:
+
+# Rolling Updates
+
+Imagine your Laravel application is running:
+
+```text
+v1
+
+Pod-1
+Pod-2
+Pod-3
+```
+
+Users are actively using it.
+
+Now you deploy:
+
+```text
+v2
+```
+
+You don't want:
+
+```text
+Delete all v1 Pods ❌
+
+Then create v2 Pods ❌
+```
+
+Because users will see downtime.
+
+Instead Kubernetes does:
+
+```text
+Pod-1(v1)
+Pod-2(v1)
+Pod-3(v1)
+
+↓
+
+Pod-4(v2)
+
+↓
+
+Delete Pod-1(v1)
+
+↓
+
+Pod-5(v2)
+
+↓
+
+Delete Pod-2(v1)
+
+↓
+
+Pod-6(v2)
+
+↓
+
+Delete Pod-3(v1)
+```
+
+This is called a **Rolling Update**.
+
+---
+
+# Why Deployments Exist
+
+Many beginners think:
+
+```text
+Deployment = Create Pods
+```
+
+Not really.
+
+The biggest reason Deployments exist is:
+
+* Rolling Updates
+* Rollbacks
+* Scaling
+* Self-healing
+
+---
+
+# Create a New Deployment
+
+Create:
+
+```text
+04-rolling-update/nginx-deployment.yaml
+```
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: nginx-deployment
+
+spec:
+  replicas: 3
+
+  selector:
+    matchLabels:
+      app: nginx
+
+  template:
+    metadata:
+      labels:
+        app: nginx
+
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.25
+```
+
+Apply:
+
+```bash
+kubectl apply -f nginx-deployment.yaml
+```
+
+Verify:
+
+```bash
+kubectl get deployments
+
+kubectl get pods
+
+kubectl get rs
+```
+
+Notice:
+
+```text
+Deployment
+      ↓
+ReplicaSet
+      ↓
+Pods
+```
+
+---
+
+# Watch Pods
+
+Open another terminal:
+
+```bash
+kubectl get pods -w
+```
+
+Keep this running.
+
+---
+
+# Perform First Rolling Update
+
+Modify:
+
+```yaml
+image: nginx:1.25
+```
+
+to
+
+```yaml
+image: nginx:1.26
+```
+
+Apply again:
+
+```bash
+kubectl apply -f nginx-deployment.yaml
+```
+
+Watch the terminal.
+
+You'll see:
+
+```text
+Old Pods Terminating
+
+New Pods Creating
+```
+
+one by one.
+
+No downtime.
+
+---
+
+# Check Rollout Status
+
+```bash
+kubectl rollout status deployment nginx-deployment
+```
+
+Output:
+
+```text
+deployment successfully rolled out
+```
+
+This command is heavily used in CI/CD pipelines.
+
+---
+
+# Rollout History
+
+See deployment versions:
+
+```bash
+kubectl rollout history deployment nginx-deployment
+```
+
+Example:
+
+```text
+REVISION
+
+1
+
+2
+```
+
+Each update creates a new revision.
+
+---
+
+# Check ReplicaSets
+
+```bash
+kubectl get rs
+```
+
+You should see:
+
+```text
+Old ReplicaSet
+
+New ReplicaSet
+```
+
+This is very important.
+
+Many people don't realize that rolling updates are implemented by creating a new ReplicaSet.
+
+---
+
+# Architecture During Update
+
+Before:
+
+```text
+Deployment
+     ↓
+
+ReplicaSet-v1
+     ↓
+
+Pods(v1)
+```
+
+After update:
+
+```text
+Deployment
+     ↓
+
+ReplicaSet-v1
+ReplicaSet-v2
+
+     ↓
+Pods(v2)
+```
+
+The old ReplicaSet stays for rollback.
+
+---
+
+# Rollback
+
+Suppose version 2 is broken.
+
+Run:
+
+```bash
+kubectl rollout undo deployment nginx-deployment
+```
+
+Check Pods:
+
+```bash
+kubectl get pods
+```
+
+You will see Kubernetes reverting.
+
+---
+
+# Check History Again
+
+```bash
+kubectl rollout history deployment nginx-deployment
+```
+
+---
+
+# Describe Deployment
+
+```bash
+kubectl describe deployment nginx-deployment
+```
+
+Look for:
+
+```text
+StrategyType: RollingUpdate
+```
+
+and events.
+
+---
+
+# Advanced Rolling Strategy
+
+By default Kubernetes updates gradually.
+
+You can customize:
+
+```yaml
+strategy:
+  type: RollingUpdate
+
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 1
+```
+
+Meaning:
+
+```text
+Can create 1 extra Pod
+
+Can remove 1 Pod
+```
+
+during update.
+
+You don't need to use this yet, but understand it exists.
+
+---
+
+# Useful Commands
+
+List deployments:
+
+```bash
+kubectl get deploy
+```
+
+Check rollout:
+
+```bash
+kubectl rollout status deployment nginx-deployment
+```
+
+History:
+
+```bash
+kubectl rollout history deployment nginx-deployment
+```
+
+Rollback:
+
+```bash
+kubectl rollout undo deployment nginx-deployment
+```
+
+Restart deployment:
+
+```bash
+kubectl rollout restart deployment nginx-deployment
+```
+
+Watch Pods:
+
+```bash
+kubectl get pods -w
+```
+
+---
+
+# Assignment
+
+## Step 1
+
+Deploy:
+
+```yaml
+image: nginx:1.25
+replicas: 3
+```
+
+---
+
+## Step 2
+
+Verify:
+
+```bash
+kubectl get deploy
+kubectl get rs
+kubectl get pods
+```
+
+---
+
+## Step 3
+
+Start watcher:
+
+```bash
+kubectl get pods -w
+```
+
+---
+
+## Step 4
+
+Update image:
+
+```yaml
+image: nginx:1.26
+```
+
+Apply.
+
+Observe rollout.
+
+---
+
+## Step 5
+
+Check:
+
+```bash
+kubectl rollout status deployment nginx-deployment
+```
+
+---
+
+## Step 6
+
+Check revisions:
+
+```bash
+kubectl rollout history deployment nginx-deployment
+```
+
+---
+
+## Step 7
+
+Rollback:
+
+```bash
+kubectl rollout undo deployment nginx-deployment
+```
+
+Verify Pods again.
+
+---
+
+# What You Know So Far
+
+```text
+Namespace
+    ↓
+Deployment
+    ↓
+ReplicaSet
+    ↓
+Pods
+    ↓
+Containers
+```
+
+and now:
+
+```text
+Deployment
+      ↓
+Rolling Update
+      ↓
+New ReplicaSet
+      ↓
+New Pods
+```
+
+

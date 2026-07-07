@@ -1,0 +1,312 @@
+ReplicaSets
+What Problem Does ReplicaSet Solve?
+
+Suppose you create a Pod:
+
+nginx-pod
+
+Node crashes.
+
+Pod disappears.
+
+Nobody recreates it.
+
+Application is down.
+
+ReplicaSet says:
+
+I want 3 Pods
+
+ALWAYS
+
+If:
+
+3 -> 2
+
+ReplicaSet creates another Pod.
+
+If:
+
+3 -> 1
+
+ReplicaSet creates 2 more.
+
+If:
+
+3 -> 5
+
+ReplicaSet deletes 2.
+
+Important
+
+In production you usually create:
+
+Deployment
+
+NOT
+
+ReplicaSet
+
+directly.
+
+But interviews ask about it because Deployments use ReplicaSets internally.
+
+Create ReplicaSet YAML
+
+Create:
+
+05-replicaset/nginx-rs.yaml
+apiVersion: apps/v1
+kind: ReplicaSet
+
+metadata:
+  name: nginx-rs
+
+spec:
+  replicas: 3
+
+  selector:
+    matchLabels:
+      app: nginx
+
+  template:
+    metadata:
+      labels:
+        app: nginx
+
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:latest
+
+Notice something?
+
+Looks almost identical to Deployment.
+
+That's because Deployment sits on top of ReplicaSet.
+
+Create ReplicaSet
+kubectl apply -f nginx-rs.yaml
+
+Check:
+
+kubectl get rs
+
+Check Pods
+
+kubectl get pods
+
+Expected:
+
+3 Pods
+Delete One Pod
+kubectl delete pod POD_NAME
+
+Watch:
+
+kubectl get pods -w
+
+ReplicaSet immediately creates a replacement.
+
+Scale ReplicaSet
+kubectl scale rs nginx-rs --replicas=5
+
+Verify:
+
+kubectl get pods
+
+Now 5 Pods exist.
+
+Scale Down
+
+kubectl scale rs nginx-rs --replicas=2
+
+Observe Pods terminating.
+
+Describe ReplicaSet
+kubectl describe rs nginx-rs
+
+Pay attention to:
+
+Replicas
+
+Selector
+
+Events
+Dangerous Experiment
+
+Delete ReplicaSet normally:
+
+kubectl delete rs nginx-rs
+
+Observe Pods disappear too.
+
+Because ReplicaSet owns those Pods.
+
+Selector Magic
+
+This is where Kubernetes becomes interesting.
+
+Create ReplicaSet:
+
+selector:
+  matchLabels:
+    app: nginx
+
+ReplicaSet is looking for:
+
+labels:
+  app: nginx
+
+Pods.
+
+If you manually create a Pod:
+
+labels:
+  app: nginx
+
+ReplicaSet may try to adopt/manage it.
+
+This is why labels are extremely important.
+
+ReplicaSet vs Deployment
+ReplicaSet
+
+Can:
+
+Maintain Pod count
+
+Cannot:
+
+Rolling Updates
+
+Rollbacks
+Deployment
+
+Can:
+
+Maintain Pod count
+
+Rolling Updates
+
+Rollbacks
+
+Version History
+
+Therefore:
+
+Production
+      ↓
+Deployment ✅
+
+ReplicaSet ❌
+Interview Question
+What happens when you update image in ReplicaSet YAML?
+
+Nothing intelligent.
+
+You may need manual recreation.
+
+ReplicaSet doesn't provide Deployment-style rollouts.
+
+What happens when you update image in Deployment?
+
+Deployment creates:
+
+New ReplicaSet
+
+and performs a Rolling Update.
+
+Architecture Comparison
+
+ReplicaSet:
+
+ReplicaSet
+      ↓
+Pods
+
+Deployment:
+
+Deployment
+      ↓
+ReplicaSet
+      ↓
+Pods
+Important Debug Commands
+kubectl get rs
+
+kubectl describe rs nginx-rs
+
+kubectl scale rs nginx-rs --replicas=5
+
+kubectl delete rs nginx-rs
+
+kubectl get pods -w
+Assignment
+Task 1
+
+Create ReplicaSet with:
+
+replicas: 3
+
+Verify Pods.
+
+Task 2
+
+Delete a Pod.
+
+Observe automatic recreation.
+
+Task 3
+
+Scale:
+
+3 → 5
+Task 4
+
+Scale:
+
+5 → 2
+Task 5
+
+Delete ReplicaSet.
+
+Observe Pod deletion.
+
+What Comes Next?
+
+Now we're ready for one of the biggest topics:
+
+Services
+
+Because currently:
+
+Deployment
+      ↓
+Pods
+
+works,
+
+but Pods have changing IPs.
+
+If a Pod dies:
+
+10.244.0.5
+
+↓
+
+10.244.0.8
+
+New IP.
+
+Applications cannot rely on Pod IPs.
+
+So Kubernetes introduces:
+
+Service
+      ↓
+Stable IP
+      ↓
+Load Balancing
+      ↓
+Pod Discovery

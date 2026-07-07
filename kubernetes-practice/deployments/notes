@@ -1,0 +1,591 @@
+# Kubernetes Training - Lesson 3: Deployments
+
+## Why do we need Deployments?
+
+Suppose you create a Pod:
+
+```
+Pod
+```
+
+If that Pod crashes or is deleted:
+
+```
+❌ Pod Gone
+```
+
+You must create it again manually.
+
+Instead, Kubernetes provides:
+
+```
+Deployment
+
+        ↓
+
+ReplicaSet
+
+        ↓
+
+Pods
+```
+
+The Deployment continuously ensures the desired number of Pods exists.
+
+---
+
+# Deployment Responsibilities
+
+* Create Pods
+* Recreate failed Pods
+* Scale Pods up/down
+* Perform rolling updates
+* Roll back deployments
+
+This is why Deployments are one of the most important Kubernetes resources.
+
+---
+
+# Folder Structure
+
+```
+kubernetes-practice/
+
+    03-deployments/
+
+        nginx-deployment.yaml
+```
+
+---
+
+# Your First Deployment YAML
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: nginx-deployment
+
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: nginx
+
+  template:
+
+    metadata:
+      labels:
+        app: nginx
+
+    spec:
+      containers:
+
+        - name: nginx
+
+          image: nginx:latest
+
+          ports:
+            - containerPort: 80
+```
+
+---
+
+# Understand Every Field
+
+## apiVersion
+
+```
+apps/v1
+```
+
+Deployment belongs to the apps API group.
+
+---
+
+## kind
+
+```
+Deployment
+```
+
+This tells Kubernetes what resource you are creating.
+
+---
+
+## metadata
+
+```
+metadata:
+  name: nginx-deployment
+```
+
+The Deployment's name.
+
+---
+
+## replicas
+
+```
+replicas: 2
+```
+
+Desired number of Pods.
+
+Kubernetes will always try to maintain this count.
+
+---
+
+## selector
+
+```
+selector:
+  matchLabels:
+      app: nginx
+```
+
+This tells the Deployment:
+
+> "Manage Pods having this label."
+
+---
+
+## template
+
+This is the blueprint used to create Pods.
+
+Everything under:
+
+```
+template:
+```
+
+is essentially a Pod specification.
+
+---
+
+## labels
+
+```
+labels:
+    app: nginx
+```
+
+These labels MUST match the selector.
+
+If they do not match, the Deployment will not work correctly.
+
+---
+
+## container
+
+```
+containers:
+
+    - name: nginx
+
+      image: nginx:latest
+```
+
+The container to run inside each Pod.
+
+---
+
+# Create Deployment
+
+```
+kubectl apply -f nginx-deployment.yaml
+```
+
+Expected:
+
+```
+deployment.apps/nginx-deployment created
+```
+
+---
+
+# List Deployments
+
+```
+kubectl get deployments
+```
+
+or
+
+```
+kubectl get deploy
+```
+
+---
+
+# List Pods
+
+```
+kubectl get pods
+```
+
+You should see two Pods because:
+
+```
+replicas: 2
+```
+
+---
+
+# List ReplicaSets
+
+```
+kubectl get replicasets
+```
+
+or
+
+```
+kubectl get rs
+```
+
+Notice:
+
+```
+Deployment
+
+        ↓
+
+ReplicaSet
+
+        ↓
+
+Pods
+```
+
+The ReplicaSet is created automatically.
+
+---
+
+# Watch Resources
+
+```
+kubectl get pods -w
+```
+
+Keep this running in one terminal.
+
+---
+
+# Experiment 1 (Most Important)
+
+Delete one Pod:
+
+```
+kubectl delete pod <pod-name>
+```
+
+Observe:
+
+A new Pod is created automatically.
+
+Why?
+
+Because the Deployment still wants:
+
+```
+replicas: 2
+```
+
+---
+
+# Experiment 2
+
+Delete both Pods.
+
+```
+kubectl delete pod pod1 pod2
+```
+
+Observe:
+
+Two new Pods are created.
+
+---
+
+# Experiment 3
+
+Delete the Deployment
+
+```
+kubectl delete deployment nginx-deployment
+```
+
+Now check:
+
+```
+kubectl get deployments
+
+kubectl get rs
+
+kubectl get pods
+```
+
+Observe what remains and what gets removed.
+
+---
+
+# Scale Up
+
+```
+kubectl scale deployment nginx-deployment --replicas=5
+```
+
+Check:
+
+```
+kubectl get pods
+```
+
+You should now see five Pods.
+
+---
+
+# Scale Down
+
+```
+kubectl scale deployment nginx-deployment --replicas=2
+```
+
+Observe Pods terminating.
+
+---
+
+# Describe Deployment
+
+```
+kubectl describe deployment nginx-deployment
+```
+
+Study:
+
+* Strategy
+* Replica count
+* Conditions
+* Events
+
+---
+
+# Export YAML
+
+```
+kubectl get deployment nginx-deployment -o yaml
+```
+
+Read the generated fields.
+
+---
+
+# Update YAML
+
+Change:
+
+```
+replicas: 2
+```
+
+to
+
+```
+replicas: 4
+```
+
+Then apply:
+
+```
+kubectl apply -f nginx-deployment.yaml
+```
+
+Kubernetes updates the existing Deployment instead of creating a new one.
+
+---
+
+# Delete Using YAML
+
+```
+kubectl delete -f nginx-deployment.yaml
+```
+
+---
+
+# Commands You Should Memorize
+
+Create
+
+```
+kubectl apply -f nginx-deployment.yaml
+```
+
+List Deployments
+
+```
+kubectl get deployments
+```
+
+List ReplicaSets
+
+```
+kubectl get rs
+```
+
+List Pods
+
+```
+kubectl get pods
+```
+
+Describe
+
+```
+kubectl describe deployment nginx-deployment
+```
+
+Scale
+
+```
+kubectl scale deployment nginx-deployment --replicas=5
+```
+
+Export YAML
+
+```
+kubectl get deployment nginx-deployment -o yaml
+```
+
+Delete
+
+```
+kubectl delete deployment nginx-deployment
+```
+
+or
+
+```
+kubectl delete -f nginx-deployment.yaml
+```
+
+---
+
+# Interview Questions
+
+## Why not create Pods directly?
+
+Because Pods are not self-healing. Deployments automatically recreate and manage them.
+
+---
+
+## What creates Pods inside a Deployment?
+
+ReplicaSet.
+
+---
+
+## Can we have multiple replicas?
+
+Yes.
+
+Example:
+
+```
+replicas: 10
+```
+
+creates ten Pods.
+
+---
+
+## What happens if one Pod crashes?
+
+The ReplicaSet creates a replacement to maintain the desired count.
+
+---
+
+# Assignment
+
+1. Create a Deployment with `replicas: 2`.
+2. Verify Pods and ReplicaSet.
+3. Delete one Pod and observe automatic recreation.
+4. Scale to 5 replicas.
+5. Scale back to 2 replicas.
+6. Delete the Deployment.
+7. Recreate it from the YAML file.
+
+D
+
+
+Labels & Selectors
+Without labels:
+
+Deployment can't find Pods
+
+Service can't find Pods
+
+Ingress can't route traffic
+
+HPA can't scale correctly
+
+Almost everything depends on labels
+
+ labels:
+        app: nginx
+        env: dev
+        team: backend
+View Labels
+kubectl get pods --show-labels
+
+Example:
+
+NAME            LABELS
+
+nginx-abc       app=nginx,env=dev,team=backend
+
+nginx-xyz       app=nginx,env=dev,team=backend
+
+Filter Using Labels
+
+Show only nginx Pods:
+
+kubectl get pods -l app=nginx
+Multiple labels:
+
+kubectl get pods -l app=nginx,env=dev
+
+Why Deployment Uses Selector
+
+Look carefully:
+
+selector:
+  matchLabels:
+    app: nginx
+
+and
+
+labels:
+  app: nginx
+  These must match.
+
+Deployment says:
+
+Manage all Pods
+
+having
+
+app=nginx
+
+Real Production Labels
+
+Very common:
+
+labels:
+  app: ecommerce
+  component: backend
+  environment: dev
+  version: v1

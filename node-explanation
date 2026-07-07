@@ -1,0 +1,344 @@
+What is NODE?
+The NODE column tells you which worker node is running the Pod.
+
+can see nodes with
+kubectl get nodes
+
+NAME       STATUS   ROLES           AGE
+minikube   Ready    control-plane   2d
+
+Can we run the Pod on another node?  Yes
+In a multi-node cluster Kubernetes can schedule Pods on different nodes.
+
+Example:
+Node-1
+ ├── Pod-A
+ └── Pod-B
+
+Node-2
+ └── Pod-C
+
+Node-3
+ └── Pod-D
+ 
+You can see where Pods are running:kubectl get pods -o wide
+
+How do we create another node in Minikube?
+Minikube supports multi-node clusters.
+
+Create a cluster with 2 nodes:   minikube start --nodes 2
+
+Or add a node to an existing cluster: minikube node add
+
+Verify: kubectl get nodes
+NAME           STATUS   ROLES
+minikube       Ready    control-plane
+minikube-m02   Ready    <none>
+Now you have:
+
+minikube (control-plane node)
+minikube-m02 (worker node)
+
+How to run a Pod on a specific node?
+First check node names:
+
+kubectl get nodes
+
+Suppose:
+
+minikube
+minikube-m02
+
+Create a Pod YAML:
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx-pod
+spec:
+  nodeName: minikube-m02
+  containers:
+  - name: nginx
+    image: nginx
+
+Apply:
+
+kubectl apply -f pod.yaml
+
+Check:
+
+kubectl get pod -o wide
+
+Output:
+
+NAME        READY   STATUS    IP           NODE
+nginx-pod   1/1     Running   10.244.1.3   minikube-m02
+
+Notice:
+
+Pod IP changed (10.244.1.3)
+Node changed (minikube-m02)
+
+Why did the IP change?
+
+Each node usually gets its own Pod subnet.
+
+Example:
+
+Node minikube      -> 10.244.0.0/24
+Node minikube-m02  -> 10.244.1.0/24
+Kubernetes networking makes sure Pods can communicate across nodes without you managing routes manually.    
+
+why multi node or single node needed when we should create that
+Great question. The answer depends on whether you're **learning**, **developing**, or running a **production application**.
+
+## Single-node cluster
+
+A single-node cluster means:
+
+```text
+Node-1
+ ├── Pod-A
+ ├── Pod-B
+ └── Pod-C
+```
+
+Everything runs on one machine.
+
+### When to use it
+
+✅ Learning Kubernetes
+
+✅ Local development
+
+✅ Testing manifests
+
+✅ Small personal projects
+
+This is exactly why tools like Minikube start with one node by default.
+
+### Advantages
+
+* Simple to manage
+* Uses less CPU and RAM
+* Faster startup
+* Easier debugging
+
+### Disadvantages
+
+If the node fails:
+
+```text
+Node-1 ❌
+ ├── Pod-A ❌
+ ├── Pod-B ❌
+ └── Pod-C ❌
+```
+
+Everything goes down.
+
+---
+
+## Multi-node cluster
+
+A multi-node cluster has multiple machines:
+
+```text
+Node-1
+ ├── Pod-A
+ └── Pod-B
+
+Node-2
+ ├── Pod-C
+ └── Pod-D
+
+Node-3
+ └── Pod-E
+```
+
+Kubernetes can spread workloads across nodes.
+
+### When to use it
+
+✅ Production applications
+
+✅ High availability requirements
+
+✅ Large traffic workloads
+
+✅ Resource-intensive applications
+
+---
+
+## Example: E-commerce website
+
+Suppose you have:
+
+```text
+Frontend Pods
+Backend Pods
+Database Pods
+Redis Pods
+```
+
+A single node might not have enough resources:
+
+```text
+Node-1
+CPU: 4 cores
+RAM: 8 GB
+```
+
+As traffic grows, you add more nodes:
+
+```text
+Node-1
+Node-2
+Node-3
+```
+
+Kubernetes schedules Pods across all nodes.
+
+---
+
+## High Availability (HA)
+
+Imagine 10 replicas of your application.
+
+### Single node
+
+```text
+Node-1
+ ├── App-1
+ ├── App-2
+ ├── App-3
+ ...
+ └── App-10
+```
+
+If Node-1 crashes:
+
+```text
+All 10 replicas gone ❌
+```
+
+### Multi-node
+
+```text
+Node-1  -> App-1 App-2 App-3
+Node-2  -> App-4 App-5 App-6
+Node-3  -> App-7 App-8 App-9 App-10
+```
+
+If Node-2 crashes:
+
+```text
+Node-1 -> still running
+Node-3 -> still running
+```
+
+Kubernetes can recreate the lost Pods on healthy nodes.
+
+This is one of the biggest reasons companies use multi-node clusters.
+
+---
+
+## Scaling
+
+Suppose each node can run 20 Pods.
+
+### Single node
+
+```text
+1 node × 20 pods = 20 pods max
+```
+
+Need 100 Pods?
+
+You must add nodes:
+
+```text
+5 nodes × 20 pods = 100 pods
+```
+
+This is called **horizontal scaling**.
+
+---
+
+## Real-world examples
+
+### Learning Kubernetes
+
+```bash
+minikube start
+```
+
+1 node is enough.
+
+---
+
+### Small internal company app
+
+```text
+2-3 nodes
+```
+
+Provides some fault tolerance.
+
+---
+
+### Production web application
+
+```text
+5-20 nodes
+```
+
+Common for medium-sized services.
+
+---
+
+### Large companies
+
+Companies such as:
+
+* Netflix
+* Spotify
+* Airbnb
+
+run Kubernetes clusters with hundreds or thousands of nodes.
+
+---
+
+## For your Minikube practice
+
+Start with **one node** until you understand:
+
+* Pods
+* Deployments
+* Services
+* ConfigMaps
+* Volumes
+
+Then create a 2-node cluster:
+
+```bash
+minikube start --nodes 2
+```
+
+and practice:
+
+```bash
+kubectl get nodes
+kubectl get pods -o wide
+kubectl describe node minikube-m02
+```
+
+This helps you see how Kubernetes schedules Pods across nodes and what happens when a node becomes unavailable.
+
+
+Label Node Too
+View nodes: kubectl get nodes
+
+Add label: kubectl label node minikube disk=ssd
+
+Verify: kubectl get nodes --show-labels

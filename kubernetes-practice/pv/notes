@@ -1,0 +1,466 @@
+# Kubernetes Training - Lesson 8: Persistent Volumes (PV)
+
+## Recap
+
+In the previous lesson you proved:
+
+```text
+Pod Deleted
+     ↓
+Data Deleted
+```
+
+because container storage is temporary.
+
+Now we introduce:
+
+```text
+Persistent Volume (PV)
+```
+
+which represents actual storage that exists independently of Pods.
+
+---
+
+# Storage Architecture
+
+```text
+Application
+     ↓
+PVC
+     ↓
+PV
+     ↓
+Physical Storage
+```
+
+Examples of physical storage:
+
+* AWS EBS
+* Azure Disk
+* GCP Persistent Disk
+* NFS
+* Local Disk
+
+For learning on Minikube/Kind we'll use local storage.
+
+---
+
+# What is a PV?
+
+A PV is a Kubernetes resource representing storage.
+
+Think:
+
+```text
+PV = Actual Disk Space
+```
+
+Example:
+
+```text
+10 GB storage
+```
+
+available for applications.
+
+---
+
+# PV Lifecycle
+
+```text
+Available
+    ↓
+Bound
+    ↓
+Released
+    ↓
+Available / Deleted
+```
+
+---
+
+# Create First PV
+
+Create folder:
+
+```text
+08-pv/
+```
+
+Create file:
+
+```text
+pv.yaml
+```
+
+```yaml
+apiVersion: v1
+kind: PersistentVolume
+
+metadata:
+  name: demo-pv
+
+spec:
+  capacity:
+    storage: 1Gi
+
+  accessModes:
+    - ReadWriteOnce
+
+  hostPath:
+    path: /data/demo-pv
+```
+
+---
+
+# Understand Every Field
+
+## capacity
+
+```yaml
+capacity:
+  storage: 1Gi
+```
+
+Storage size.
+
+Examples:
+
+```text
+1Gi
+5Gi
+10Gi
+100Gi
+```
+
+---
+
+## accessModes
+
+```yaml
+ReadWriteOnce
+```
+
+Meaning:
+
+```text
+One node can mount it
+```
+
+Common interview topic.
+
+Other modes:
+
+```text
+ReadOnlyMany
+
+ReadWriteMany
+```
+
+We'll discuss them later.
+
+---
+
+## hostPath
+
+```yaml
+hostPath:
+  path: /data/demo-pv
+```
+
+For learning only.
+
+Creates storage on the Kubernetes node filesystem.
+
+Not commonly used in production.
+
+---
+
+# Create PV
+
+```bash
+kubectl apply -f pv.yaml
+```
+
+Expected:
+
+```text
+persistentvolume/demo-pv created
+```
+
+---
+
+# Verify
+
+```bash
+kubectl get pv
+```
+
+Expected:
+
+```text
+NAME      CAPACITY
+
+demo-pv   1Gi
+```
+
+Status:
+
+```text
+Available
+```
+
+No application is using it yet.
+
+---
+
+# Describe PV
+
+```bash
+kubectl describe pv demo-pv
+```
+
+Observe:
+
+* Capacity
+* Access Mode
+* Status
+* Path
+
+---
+
+# Export YAML
+
+```bash
+kubectl get pv demo-pv -o yaml
+```
+
+Study additional Kubernetes-generated fields.
+
+---
+
+# Understanding Access Modes
+
+## ReadWriteOnce (RWO)
+
+```text
+One Node
+Read + Write
+```
+
+Most common.
+
+Examples:
+
+* MySQL
+* PostgreSQL
+* MongoDB
+
+---
+
+## ReadOnlyMany (ROX)
+
+```text
+Many Nodes
+Read Only
+```
+
+---
+
+## ReadWriteMany (RWX)
+
+```text
+Many Nodes
+Read + Write
+```
+
+Common with NFS.
+
+---
+
+# PV Status
+
+## Available
+
+```text
+PV Exists
+
+No PVC attached
+```
+
+---
+
+## Bound
+
+```text
+PVC Connected
+```
+
+We'll see this in the next lesson.
+
+---
+
+## Released
+
+```text
+PVC Deleted
+
+PV Still Exists
+```
+
+---
+
+# Commands to Memorize
+
+Create:
+
+```bash
+kubectl apply -f pv.yaml
+```
+
+List:
+
+```bash
+kubectl get pv
+```
+
+Describe:
+
+```bash
+kubectl describe pv demo-pv
+```
+
+Export YAML:
+
+```bash
+kubectl get pv demo-pv -o yaml
+```
+
+Delete:
+
+```bash
+kubectl delete pv demo-pv
+```
+
+---
+
+# Interview Questions
+
+## What is a Persistent Volume?
+
+A Kubernetes storage resource that exists independently from Pods.
+
+---
+
+## Does deleting a Pod delete a PV?
+
+No.
+
+PV is independent.
+
+---
+
+## Difference between Pod Storage and PV?
+
+Pod Storage:
+
+```text
+Temporary
+```
+
+PV:
+
+```text
+Persistent
+```
+
+---
+
+## Common Access Mode?
+
+```text
+ReadWriteOnce
+```
+
+---
+
+# Assignment
+
+### Task 1
+
+Create:
+
+```yaml
+storage: 1Gi
+```
+
+PV.
+
+---
+
+### Task 2
+
+Verify:
+
+```bash
+kubectl get pv
+
+kubectl describe pv demo-pv
+```
+
+---
+
+### Task 3
+
+Create another PV:
+
+```yaml
+storage: 2Gi
+```
+
+called:
+
+```text
+demo-pv-2
+```
+
+---
+
+### Task 4
+
+Observe status:
+
+```text
+Available
+```
+
+for both volumes.
+
+---
+
+# What Comes Next?
+
+Next lesson:
+
+```text
+Persistent Volume Claim (PVC)
+```
+
+This is where applications request storage.
+
+You'll finally see:
+
+```text
+PVC
+     ↓
+PV
+```
+
+becoming:
+
+```text
+Bound
+```
+
+and then mount that storage inside a Pod.

@@ -1,0 +1,500 @@
+# Kubernetes Training - Lesson 10: StorageClass
+
+## Recap
+
+So far you've learned:
+
+```text
+Pod
+   ↓
+PVC
+   ↓
+PV
+   ↓
+Disk
+```
+
+Problem:
+
+Someone has to manually create the PV first.
+
+This is called:
+
+```text
+Static Provisioning
+```
+
+---
+
+# Static Provisioning
+
+Administrator creates:
+
+```text
+PV
+```
+
+Developer creates:
+
+```text
+PVC
+```
+
+PVC searches for an available PV.
+
+If found:
+
+```text
+PVC
+
+↓
+
+PV
+
+↓
+
+Bound
+```
+
+Otherwise:
+
+```text
+PVC
+
+↓
+
+Pending
+```
+
+---
+
+# Why StorageClass?
+
+Imagine:
+
+100 developers.
+
+Each needs:
+
+```text
+10GB Storage
+```
+
+Would the storage administrator manually create:
+
+```text
+100 PersistentVolumes
+```
+
+every day?
+
+No.
+
+Instead Kubernetes can automatically create storage.
+
+This is called:
+
+```text
+Dynamic Provisioning
+```
+
+---
+
+# Dynamic Provisioning Architecture
+
+```text
+Pod
+   ↓
+PVC
+   ↓
+StorageClass
+   ↓
+Automatically Creates
+   ↓
+PV
+   ↓
+Disk
+```
+
+Notice:
+
+You no longer create the PV yourself.
+
+---
+
+# How It Works
+
+Old way:
+
+```text
+Create PV
+
+↓
+
+Create PVC
+
+↓
+
+Bind
+```
+
+New way:
+
+```text
+Create PVC
+
+↓
+
+StorageClass notices request
+
+↓
+
+Creates PV automatically
+
+↓
+
+PVC Bound
+```
+
+---
+
+# Check StorageClasses
+
+Run:
+
+```bash
+kubectl get storageclass
+```
+
+or
+
+```bash
+kubectl get sc
+```
+
+On Minikube you'll usually see something like:
+
+```text
+standard (default)
+```
+
+Kind may or may not have a default StorageClass depending on how the cluster was created.
+
+---
+
+# Describe StorageClass
+
+```bash
+kubectl describe storageclass standard
+```
+
+Observe:
+
+* Provisioner
+* Reclaim Policy
+* Volume Binding Mode
+
+Don't worry if every field isn't clear yet—we'll revisit them when you work with cloud providers.
+
+---
+
+# StorageClass YAML
+
+For learning purposes, a StorageClass looks like:
+
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+
+metadata:
+  name: fast-storage
+
+provisioner: k8s.io/minikube-hostpath
+
+reclaimPolicy: Delete
+
+volumeBindingMode: Immediate
+```
+
+**Note:** The `provisioner` value is cluster-specific. On Minikube it is often `k8s.io/minikube-hostpath`, while managed Kubernetes services (EKS, AKS, GKE) use different provisioners.
+
+---
+
+# Using StorageClass in a PVC
+
+Instead of manually creating a PV, specify the StorageClass:
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+
+metadata:
+  name: dynamic-pvc
+
+spec:
+  accessModes:
+    - ReadWriteOnce
+
+  storageClassName: standard
+
+  resources:
+    requests:
+      storage: 1Gi
+```
+
+Notice:
+
+```yaml
+storageClassName: standard
+```
+
+Now Kubernetes knows which StorageClass should provision storage.
+
+---
+
+# Apply PVC
+
+```bash
+kubectl apply -f pvc.yaml
+```
+
+Watch:
+
+```bash
+kubectl get pvc
+
+kubectl get pv
+```
+
+If your cluster supports dynamic provisioning, you'll see:
+
+```text
+PVC
+
+↓
+
+Bound
+
+↓
+
+New PV Created Automatically
+```
+
+No manual PV YAML was required.
+
+---
+
+# Verify
+
+```bash
+kubectl get pv
+```
+
+You'll notice a newly created PV.
+
+You never wrote a PV YAML.
+
+The StorageClass created it.
+
+---
+
+# Storage Provisioning Comparison
+
+## Static
+
+```text
+Create PV
+
+↓
+
+Create PVC
+
+↓
+
+Bind
+```
+
+## Dynamic
+
+```text
+Create PVC
+
+↓
+
+StorageClass
+
+↓
+
+Auto-create PV
+
+↓
+
+Bind
+```
+
+---
+
+# Commands to Practice
+
+List StorageClasses:
+
+```bash
+kubectl get sc
+```
+
+Describe a StorageClass:
+
+```bash
+kubectl describe sc standard
+```
+
+List PVCs:
+
+```bash
+kubectl get pvc
+```
+
+List PVs:
+
+```bash
+kubectl get pv
+```
+
+Delete PVC:
+
+```bash
+kubectl delete pvc dynamic-pvc
+```
+
+Observe whether the dynamically created PV is deleted or retained based on the reclaim policy.
+
+---
+
+# Interview Questions
+
+## What problem does a StorageClass solve?
+
+Automatic (dynamic) provisioning of Persistent Volumes.
+
+---
+
+## Static vs Dynamic Provisioning
+
+Static:
+
+```text
+Admin creates PV manually.
+```
+
+Dynamic:
+
+```text
+StorageClass creates PV automatically.
+```
+
+---
+
+## Does an application use a StorageClass directly?
+
+No.
+
+The application uses a PVC.
+
+The PVC references the StorageClass.
+
+---
+
+# Assignment
+
+### Task 1
+
+Check your cluster's StorageClasses:
+
+```bash
+kubectl get sc
+```
+
+### Task 2
+
+Describe the default StorageClass:
+
+```bash
+kubectl describe sc standard
+```
+
+(or whatever your default StorageClass is called.)
+
+### Task 3
+
+Create a PVC that uses:
+
+```yaml
+storageClassName: standard
+```
+
+(or your cluster's default StorageClass name.)
+
+### Task 4
+
+Verify:
+
+```bash
+kubectl get pvc
+kubectl get pv
+```
+
+Confirm that a new PV was created automatically.
+
+### Task 5
+
+Delete the PVC.
+
+Observe what happens to the PV.
+
+Read the reclaim policy to understand why it behaved that way.
+
+---
+
+# Complete Storage Flow
+
+You now understand the complete storage lifecycle:
+
+```text
+Application
+      ↓
+Pod
+      ↓
+Volume
+      ↓
+PVC
+      ↓
+StorageClass
+      ↓
+PV
+      ↓
+Physical Storage
+```
+
+This is the storage architecture you'll see in production Kubernetes clusters.
+
+---
+
+# What Comes Next?
+
+Now you're finally ready for **StatefulSets**.
+
+This is where everything you've learned comes together:
+
+```text
+StatefulSet
+      ↓
+Stable Pod Names
+      ↓
+Stable Network Identity
+      ↓
+PVC Per Pod
+      ↓
+Persistent Storage
+```
+
+We'll deploy a database (like MongoDB) using a StatefulSet and you'll immediately see why Deployments are used for stateless applications (Laravel APIs, React, Nginx) while StatefulSets are used for stateful applications (MySQL, PostgreSQL, MongoDB).

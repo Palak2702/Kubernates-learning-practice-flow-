@@ -1,0 +1,727 @@
+# Kubernetes Training - Lesson 17: Ingress
+
+## The Problem
+
+Suppose you deployed three applications.
+
+```text
+Frontend
+Backend API
+Admin Panel
+```
+
+Each has its own Service.
+
+```text
+Frontend Service
+
+Backend Service
+
+Admin Service
+```
+
+If every Service is exposed using:
+
+```yaml
+type: LoadBalancer
+```
+
+You'll get:
+
+```text
+Internet
+
+↓
+
+LoadBalancer-1
+
+↓
+
+Frontend
+```
+
+```text
+Internet
+
+↓
+
+LoadBalancer-2
+
+↓
+
+Backend
+```
+
+```text
+Internet
+
+↓
+
+LoadBalancer-3
+
+↓
+
+Admin
+```
+
+Problems:
+
+* Expensive
+* Difficult to manage
+* Multiple public IPs
+* Difficult TLS management
+
+There is a better solution.
+
+---
+
+# What is Ingress?
+
+Ingress is an API object that manages **HTTP/HTTPS traffic** into the cluster.
+
+Think of it as a **smart reverse proxy**.
+
+Instead of exposing every Service separately:
+
+```text
+Internet
+     │
+     ▼
+Ingress
+     │
+ ┌───┴───────────────┐
+ │                   │
+ ▼                   ▼
+Frontend Service   Backend Service
+```
+
+One public entry point.
+
+Many applications.
+
+---
+
+# Important Concept
+
+Ingress is **only a set of rules**.
+
+It does **not** process traffic by itself.
+
+Something must read those rules and route traffic.
+
+That component is called an:
+
+```text
+Ingress Controller
+```
+
+Examples:
+
+* NGINX Ingress Controller
+* Traefik
+* HAProxy
+* AWS Load Balancer Controller
+
+Without an Ingress Controller:
+
+```text
+Ingress YAML
+
+↓
+
+Nothing Happens
+```
+
+---
+
+# Enable Ingress on Minikube
+
+```bash
+minikube addons enable ingress
+```
+
+Verify:
+
+```bash
+kubectl get pods -n ingress-nginx
+```
+
+You should see the NGINX Ingress Controller running.
+
+---
+
+# Check on Kind
+
+Kind does **not** install an Ingress Controller automatically.
+
+You need to install one manually.
+
+We'll do that later when building the final project.
+
+---
+
+# Architecture
+
+```text
+Browser
+
+↓
+
+Ingress Controller
+
+↓
+
+Ingress Rules
+
+↓
+
+Service
+
+↓
+
+Deployment
+
+↓
+
+Pods
+```
+
+Notice:
+
+Ingress never communicates directly with Pods.
+
+It always routes traffic through Services.
+
+---
+
+# Create a Demo Application
+
+Create a Deployment:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: frontend
+
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: frontend
+
+  template:
+    metadata:
+      labels:
+        app: frontend
+
+    spec:
+      containers:
+        - name: nginx
+          image: nginx
+```
+
+---
+
+Create Service:
+
+```yaml
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: frontend-service
+
+spec:
+  selector:
+    app: frontend
+
+  ports:
+    - port: 80
+      targetPort: 80
+```
+
+Apply:
+
+```bash
+kubectl apply -f deployment.yaml
+kubectl apply -f service.yaml
+```
+
+Verify:
+
+```bash
+kubectl get deploy
+kubectl get svc
+```
+
+---
+
+# Create Ingress
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+
+metadata:
+  name: app-ingress
+
+spec:
+
+  ingressClassName: nginx
+
+  rules:
+
+    - host: demo.local
+
+      http:
+
+        paths:
+
+          - path: /
+
+            pathType: Prefix
+
+            backend:
+
+              service:
+
+                name: frontend-service
+
+                port:
+
+                  number: 80
+```
+
+---
+
+# Understanding Every Field
+
+## ingressClassName
+
+```yaml
+ingressClassName: nginx
+```
+
+Tells Kubernetes which Ingress Controller should process these rules.
+
+---
+
+## host
+
+```yaml
+host: demo.local
+```
+
+Traffic for:
+
+```text
+http://demo.local
+```
+
+will follow these rules.
+
+---
+
+## path
+
+```yaml
+path: /
+```
+
+Everything under:
+
+```text
+/
+```
+
+goes to:
+
+```text
+frontend-service
+```
+
+---
+
+## backend
+
+This is the Service receiving the request.
+
+Remember:
+
+```text
+Ingress
+
+↓
+
+Service
+
+↓
+
+Pods
+```
+
+Never:
+
+```text
+Ingress
+
+↓
+
+Pods
+```
+
+---
+
+# Apply
+
+```bash
+kubectl apply -f ingress.yaml
+```
+
+Verify:
+
+```bash
+kubectl get ingress
+```
+
+or
+
+```bash
+kubectl get ing
+```
+
+---
+
+# Describe
+
+```bash
+kubectl describe ingress app-ingress
+```
+
+Observe:
+
+* Rules
+* Address
+* Backend Service
+* Events
+
+---
+
+# Path-Based Routing
+
+One Ingress can route multiple applications.
+
+```yaml
+rules:
+
+- host: demo.local
+
+  http:
+
+    paths:
+
+      - path: /
+
+        backend:
+
+          service:
+
+            name: frontend-service
+
+      - path: /api
+
+        backend:
+
+          service:
+
+            name: backend-service
+
+      - path: /admin
+
+        backend:
+
+          service:
+
+            name: admin-service
+```
+
+Result:
+
+```text
+demo.local/
+
+↓
+
+Frontend
+```
+
+```text
+demo.local/api
+
+↓
+
+Backend
+```
+
+```text
+demo.local/admin
+
+↓
+
+Admin
+```
+
+---
+
+# Host-Based Routing
+
+```yaml
+rules:
+
+- host: api.demo.local
+
+- host: app.demo.local
+
+- host: admin.demo.local
+```
+
+Result:
+
+```text
+api.demo.local
+
+↓
+
+Backend
+```
+
+```text
+app.demo.local
+
+↓
+
+Frontend
+```
+
+```text
+admin.demo.local
+
+↓
+
+Admin Panel
+```
+
+---
+
+# TLS
+
+Ingress can terminate HTTPS.
+
+Example:
+
+```yaml
+tls:
+
+- hosts:
+
+    - demo.local
+
+  secretName: tls-secret
+```
+
+The TLS certificate is stored in a Kubernetes Secret.
+
+---
+
+# Useful Commands
+
+Create:
+
+```bash
+kubectl apply -f ingress.yaml
+```
+
+List:
+
+```bash
+kubectl get ing
+```
+
+Describe:
+
+```bash
+kubectl describe ing app-ingress
+```
+
+Delete:
+
+```bash
+kubectl delete ing app-ingress
+```
+
+---
+
+# Interview Questions
+
+## What is an Ingress?
+
+An API object that defines HTTP/HTTPS routing rules into the Kubernetes cluster.
+
+---
+
+## Does an Ingress route traffic directly to Pods?
+
+No.
+
+Traffic always flows:
+
+```text
+Ingress
+
+↓
+
+Service
+
+↓
+
+Pods
+```
+
+---
+
+## What is an Ingress Controller?
+
+A component that watches Ingress resources and configures a reverse proxy (such as NGINX) to enforce the routing rules.
+
+---
+
+## Difference Between Service and Ingress
+
+Service:
+
+* Internal networking
+* Exposes Pods inside the cluster
+* Can be ClusterIP, NodePort, or LoadBalancer
+
+Ingress:
+
+* HTTP/HTTPS routing
+* One entry point for multiple Services
+* Supports host-based and path-based routing
+* Requires an Ingress Controller
+
+---
+
+# Assignment
+
+### Task 1
+
+Enable the NGINX Ingress Controller on Minikube:
+
+```bash
+minikube addons enable ingress
+```
+
+Verify:
+
+```bash
+kubectl get pods -n ingress-nginx
+```
+
+---
+
+### Task 2
+
+Deploy:
+
+* Frontend Deployment
+* Frontend Service
+
+Verify:
+
+```bash
+kubectl get deploy
+kubectl get svc
+```
+
+---
+
+### Task 3
+
+Create the Ingress resource.
+
+Verify:
+
+```bash
+kubectl get ing
+kubectl describe ing app-ingress
+```
+
+---
+
+### Task 4
+
+Modify the Ingress to add another path:
+
+```text
+/api
+```
+
+Create a second Deployment and Service (for example, using `httpd` or another `nginx`) and route `/api` traffic to it.
+
+---
+
+### Task 5 (Recommended)
+
+Create three Deployments:
+
+* frontend
+* backend
+* admin
+
+Then create **one Ingress** that routes:
+
+```text
+/       → frontend-service
+/api    → backend-service
+/admin  → admin-service
+```
+
+This is one of the most common production patterns.
+
+---
+
+# 🎯 You've Completed the Networking Foundation
+
+```text
+Internet
+      │
+Ingress
+      │
+Service
+      │
+Deployment
+      │
+Pods
+```
+
+This is the standard request flow for most Kubernetes applications.
+
+---
+
+# Next Lesson
+
+The next topic is **Annotations**.
+
+Although they look like simple key-value pairs, annotations are heavily used by:
+
+* Ingress Controllers
+* Service Meshes
+* Monitoring tools
+* CI/CD systems
+* Cloud providers
+
+You'll learn why many Kubernetes YAML files contain dozens of annotations and how controllers use them to change behavior without modifying the Kubernetes API itself.

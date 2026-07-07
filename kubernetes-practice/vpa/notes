@@ -1,0 +1,534 @@
+# Kubernetes Training - Lesson 23: Vertical Pod Autoscaler (VPA)
+
+## Recap
+
+Previously you learned:
+
+```text
+Deployment
+      │
+      ▼
+HPA
+      │
+      ▼
+Increase/Decrease Pods
+```
+
+Example:
+
+```text
+2 Pods
+
+↓
+
+8 Pods
+```
+
+Each Pod keeps the same CPU and Memory.
+
+Only the **number of Pods** changes.
+
+---
+
+# What is VPA?
+
+Vertical Pod Autoscaler automatically adjusts the **CPU and Memory requests** for Pods based on their actual usage.
+
+Instead of:
+
+```text
+2 Pods
+
+↓
+
+8 Pods
+```
+
+It changes:
+
+```text
+Pod
+
+CPU = 200m
+
+↓
+
+CPU = 800m
+```
+
+The number of Pods remains the same.
+
+---
+
+# Horizontal vs Vertical Scaling
+
+## Horizontal
+
+```text
+Pod
+Pod
+Pod
+Pod
+```
+
+More Pods.
+
+---
+
+## Vertical
+
+```text
+Old Pod
+
+CPU = 200m
+
+↓
+
+New Pod
+
+CPU = 800m
+```
+
+Bigger Pod.
+
+---
+
+# Why Do We Need VPA?
+
+Suppose your application is deployed with:
+
+```yaml
+requests:
+  cpu: "200m"
+```
+
+After monitoring it for a week:
+
+Average usage:
+
+```text
+850m CPU
+```
+
+Your request is far too low.
+
+Instead of manually editing the Deployment:
+
+```yaml
+cpu: "1000m"
+```
+
+VPA recommends (or applies) better resource values automatically.
+
+---
+
+# How VPA Works
+
+```text
+Application
+      │
+      ▼
+Metrics Server
+      │
+      ▼
+VPA Recommender
+      │
+      ▼
+Recommended CPU & Memory
+      │
+      ▼
+Updater
+      │
+      ▼
+Recreated Pod (if needed)
+```
+
+Unlike HPA, VPA may need to **recreate Pods** so the new resource requests take effect.
+
+---
+
+# VPA Components
+
+A VPA installation typically includes:
+
+* **Recommender** – Calculates recommended CPU and memory.
+* **Updater –** Decides when Pods should be recreated.
+* **Admission Controller** – Applies recommendations when Pods are created.
+
+---
+
+# Install VPA
+
+Minikube doesn't install VPA by default.
+
+For learning purposes, install it using the official Kubernetes autoscaler manifests.
+
+After installation, verify:
+
+```bash
+kubectl get pods -n kube-system
+```
+
+You should see VPA-related Pods (names may vary depending on the installation).
+
+> In real production clusters, platform engineers usually install and manage VPA centrally.
+
+---
+
+# Sample Deployment
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: nginx
+
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: nginx
+
+  template:
+    metadata:
+      labels:
+        app: nginx
+
+    spec:
+      containers:
+
+      - name: nginx
+
+        image: nginx
+
+        resources:
+
+          requests:
+            cpu: "200m"
+            memory: "256Mi"
+
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
+```
+
+---
+
+# Create a VPA
+
+```yaml
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+
+metadata:
+  name: nginx-vpa
+
+spec:
+
+  targetRef:
+
+    apiVersion: apps/v1
+
+    kind: Deployment
+
+    name: nginx
+
+  updatePolicy:
+
+    updateMode: Auto
+```
+
+---
+
+# Understanding Every Field
+
+## targetRef
+
+```yaml
+targetRef:
+```
+
+Specifies which Deployment the VPA manages.
+
+---
+
+## updateMode
+
+### Off
+
+```yaml
+updateMode: "Off"
+```
+
+VPA only provides recommendations.
+
+No Pod changes.
+
+---
+
+### Initial
+
+```yaml
+updateMode: Initial
+```
+
+Recommendations are applied only when new Pods are created.
+
+Existing Pods are not modified.
+
+---
+
+### Auto
+
+```yaml
+updateMode: Auto
+```
+
+VPA can update recommendations and recreate Pods when appropriate so the new requests are applied.
+
+---
+
+# Apply
+
+```bash
+kubectl apply -f vpa.yaml
+```
+
+---
+
+# Verify
+
+```bash
+kubectl get vpa
+```
+
+Describe:
+
+```bash
+kubectl describe vpa nginx-vpa
+```
+
+Look for:
+
+* Target
+* Recommendations
+* CPU
+* Memory
+
+---
+
+# Recommendation Example
+
+You might see something similar to:
+
+```text
+CPU Recommendation
+
+750m
+
+Memory Recommendation
+
+600Mi
+```
+
+This means VPA has observed usage and suggests these values.
+
+---
+
+# HPA vs VPA
+
+| HPA                                 | VPA                                                    |
+| ----------------------------------- | ------------------------------------------------------ |
+| Changes Pod count                   | Changes CPU & Memory                                   |
+| No Pod restart required for scaling | May recreate Pods to apply changes                     |
+| Common for stateless applications   | Often used for workloads where resource sizing matters |
+| Uses metrics to scale replicas      | Uses metrics to recommend or adjust resources          |
+
+---
+
+# Can HPA and VPA Run Together?
+
+Yes, but with care.
+
+A common pattern:
+
+* **HPA** scales based on CPU utilization.
+* **VPA** manages memory only, or is used in recommendation mode.
+
+Avoid having both continuously control the same CPU resource, as they can work against each other.
+
+---
+
+# Production Examples
+
+### Good HPA Use Cases
+
+* Web applications
+* REST APIs
+* Laravel
+* Spring Boot
+* Node.js
+* Python APIs
+
+Traffic increases → Add more Pods.
+
+---
+
+### Good VPA Use Cases
+
+* Batch processing
+* Long-running analytics
+* Internal services with stable traffic
+* Applications where finding the right resource size is difficult
+
+Resource usage changes over time → Adjust CPU and memory requests.
+
+---
+
+# Useful Commands
+
+Apply:
+
+```bash
+kubectl apply -f vpa.yaml
+```
+
+List:
+
+```bash
+kubectl get vpa
+```
+
+Describe:
+
+```bash
+kubectl describe vpa nginx-vpa
+```
+
+Delete:
+
+```bash
+kubectl delete vpa nginx-vpa
+```
+
+---
+
+# Interview Questions
+
+## What is VPA?
+
+A Kubernetes autoscaler that automatically recommends or adjusts CPU and memory requests for Pods.
+
+---
+
+## What is the difference between HPA and VPA?
+
+HPA scales the **number of Pods**.
+
+VPA scales the **resources assigned to Pods**.
+
+---
+
+## Does VPA restart Pods?
+
+It can.
+
+When applying new resource requests in `Auto` mode, Pods may be recreated.
+
+---
+
+## Which is more common in production?
+
+HPA is generally more common for stateless applications.
+
+VPA is often used selectively or in recommendation mode.
+
+---
+
+# Assignment
+
+### Task 1
+
+Create a Deployment with resource requests and limits.
+
+---
+
+### Task 2
+
+Install VPA in your practice cluster.
+
+Verify the VPA components are running.
+
+---
+
+### Task 3
+
+Create a VPA with:
+
+```yaml
+updateMode: Off
+```
+
+Describe it and observe the recommendations.
+
+---
+
+### Task 4
+
+Change:
+
+```yaml
+updateMode: Auto
+```
+
+Understand that Pods may be recreated so new resource requests can be applied.
+
+---
+
+### Task 5
+
+Compare HPA and VPA using your own words:
+
+* What does each one scale?
+* Which one changes replica count?
+* Which one changes CPU and memory?
+* Which one is typically preferred for a web application?
+
+---
+
+# Summary
+
+```text
+Traffic Increases
+        │
+        ▼
+HPA
+        │
+More Pods
+```
+
+```text
+Resource Usage Changes
+        │
+        ▼
+VPA
+        │
+Adjust CPU & Memory Requests
+```
+
+Both use metrics, but they solve different problems.
+
+---
+
+# What's Next?
+
+The final scheduling topics are:
+
+1. **Node Affinity** – Schedule Pods onto nodes with specific labels.
+2. **Taints & Tolerations** – Prevent Pods from running on certain nodes unless they explicitly tolerate those restrictions.
+
+These are widely used in production to control **where** workloads run within a cluster.
+
+After that, you'll be ready to build a complete production-style 3-tier Kubernetes project that combines nearly everything you've learned.

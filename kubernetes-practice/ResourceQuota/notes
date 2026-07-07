@@ -1,0 +1,586 @@
+# Kubernetes Training - Lesson 20: Resource Quotas
+
+## Recap
+
+In the previous lesson, you learned:
+
+```text
+Deployment
+      │
+      ▼
+resources:
+├── requests
+└── limits
+```
+
+These apply to **one container/Pod**.
+
+Example:
+
+```yaml
+resources:
+  requests:
+    cpu: "250m"
+    memory: "256Mi"
+
+  limits:
+    cpu: "500m"
+    memory: "512Mi"
+```
+
+But what if one developer creates **100 Deployments**?
+
+Even though each Pod has limits, together they could consume most of the cluster.
+
+That's where **ResourceQuota** comes in.
+
+---
+
+# What is a ResourceQuota?
+
+A ResourceQuota limits how many resources an entire **namespace** can use.
+
+Think of it like this:
+
+```text
+Cluster
+│
+├── Namespace: development
+│      Max CPU = 4
+│      Max Memory = 8Gi
+│
+├── Namespace: testing
+│      Max CPU = 2
+│      Max Memory = 4Gi
+│
+└── Namespace: production
+       Max CPU = 16
+       Max Memory = 32Gi
+```
+
+Each namespace has its own budget.
+
+---
+
+# Why Do We Need It?
+
+Imagine a cluster:
+
+```text
+CPU: 16
+Memory: 32Gi
+```
+
+Team A accidentally deploys:
+
+```text
+100 Pods
+```
+
+Without a quota:
+
+```text
+Team A
+↓
+
+Consumes Everything
+
+↓
+
+Team B Can't Deploy
+```
+
+With a ResourceQuota:
+
+```text
+Team A
+↓
+
+Maximum 4 CPUs
+
+Maximum 8Gi Memory
+
+↓
+
+Cannot exceed the limit
+```
+
+The cluster stays fair for everyone.
+
+---
+
+# Create a Namespace
+
+We'll apply the quota to a dedicated namespace.
+
+```bash
+kubectl create namespace development
+```
+
+Verify:
+
+```bash
+kubectl get ns
+```
+
+---
+
+# Create a ResourceQuota
+
+Create:
+
+```text
+20-resourcequota/
+```
+
+Create:
+
+```text
+resourcequota.yaml
+```
+
+```yaml
+apiVersion: v1
+kind: ResourceQuota
+
+metadata:
+  name: development-quota
+
+  namespace: development
+
+spec:
+
+  hard:
+
+    requests.cpu: "2"
+
+    requests.memory: 2Gi
+
+    limits.cpu: "4"
+
+    limits.memory: 4Gi
+
+    pods: "10"
+
+    services: "5"
+
+    persistentvolumeclaims: "5"
+```
+
+---
+
+# Understanding Every Field
+
+## requests.cpu
+
+```yaml
+requests.cpu: "2"
+```
+
+All Pods in this namespace together can request at most:
+
+```text
+2 CPUs
+```
+
+---
+
+## limits.cpu
+
+```yaml
+limits.cpu: "4"
+```
+
+The total CPU limits across all Pods cannot exceed:
+
+```text
+4 CPUs
+```
+
+---
+
+## requests.memory
+
+```yaml
+requests.memory: 2Gi
+```
+
+Total requested memory allowed.
+
+---
+
+## limits.memory
+
+```yaml
+limits.memory: 4Gi
+```
+
+Maximum total memory limits.
+
+---
+
+## pods
+
+```yaml
+pods: "10"
+```
+
+The namespace can contain at most:
+
+```text
+10 Pods
+```
+
+---
+
+## services
+
+```yaml
+services: "5"
+```
+
+Maximum:
+
+```text
+5 Services
+```
+
+---
+
+## persistentvolumeclaims
+
+```yaml
+persistentvolumeclaims: "5"
+```
+
+Maximum:
+
+```text
+5 PVCs
+```
+
+---
+
+# Apply
+
+```bash
+kubectl apply -f resourcequota.yaml
+```
+
+---
+
+# Verify
+
+```bash
+kubectl get resourcequota -n development
+```
+
+Shortcut:
+
+```bash
+kubectl get quota -n development
+```
+
+---
+
+# Describe
+
+```bash
+kubectl describe quota development-quota \
+-n development
+```
+
+Observe:
+
+```text
+Used
+
+Hard
+```
+
+Initially:
+
+```text
+Used
+
+0
+```
+
+---
+
+# Test the Quota
+
+Create a Deployment inside:
+
+```text
+development
+```
+
+namespace.
+
+```yaml
+metadata:
+  namespace: development
+```
+
+Deploy:
+
+```bash
+kubectl apply -f deployment.yaml
+```
+
+Describe the quota again:
+
+```bash
+kubectl describe quota development-quota \
+-n development
+```
+
+You'll notice:
+
+```text
+Used CPU
+
+Used Memory
+
+Pods
+```
+
+increase automatically.
+
+---
+
+# Exceed the Quota
+
+Suppose the quota allows:
+
+```text
+10 Pods
+```
+
+Now create:
+
+```yaml
+replicas: 20
+```
+
+Result:
+
+Some Pods remain pending or the deployment fails because the namespace exceeds its allowed quota.
+
+The event may look similar to:
+
+```text
+exceeded quota:
+development-quota
+```
+
+This is expected behavior.
+
+---
+
+# ResourceQuota vs Requests/Limits
+
+| Requests & Limits                    | ResourceQuota                              |
+| ------------------------------------ | ------------------------------------------ |
+| Per Pod                              | Per Namespace                              |
+| Controls one application's resources | Controls total namespace resources         |
+| Defined in Deployment                | Defined as a separate ResourceQuota object |
+
+---
+
+# Best Practices
+
+✅ Every production namespace should have a ResourceQuota.
+
+✅ Combine ResourceQuota with Requests & Limits.
+
+✅ Create different quotas for:
+
+* Development
+* Testing
+* Staging
+* Production
+
+Production usually receives a larger resource allocation than development.
+
+---
+
+# Useful Commands
+
+Create:
+
+```bash
+kubectl apply -f resourcequota.yaml
+```
+
+List:
+
+```bash
+kubectl get quota
+```
+
+Describe:
+
+```bash
+kubectl describe quota development-quota \
+-n development
+```
+
+Delete:
+
+```bash
+kubectl delete quota development-quota \
+-n development
+```
+
+---
+
+# Interview Questions
+
+## What is a ResourceQuota?
+
+A ResourceQuota limits the total amount of resources that can be consumed within a namespace.
+
+---
+
+## Does a ResourceQuota apply to one Pod?
+
+No.
+
+It applies to the entire namespace.
+
+---
+
+## Can ResourceQuota limit the number of Pods?
+
+Yes.
+
+Example:
+
+```yaml
+pods: "10"
+```
+
+---
+
+## What happens if the quota is exceeded?
+
+Kubernetes rejects the creation of additional resources that would violate the quota.
+
+---
+
+# Assignment
+
+### Task 1
+
+Create a namespace:
+
+```bash
+kubectl create namespace development
+```
+
+---
+
+### Task 2
+
+Apply the ResourceQuota.
+
+Verify:
+
+```bash
+kubectl get quota -n development
+
+kubectl describe quota development-quota \
+-n development
+```
+
+---
+
+### Task 3
+
+Deploy an application into the `development` namespace.
+
+Check how the **Used** values change.
+
+---
+
+### Task 4
+
+Increase the Deployment replicas until you exceed one of the quota limits.
+
+Observe the error messages using:
+
+```bash
+kubectl describe deployment <deployment-name> \
+-n development
+
+kubectl get events -n development
+```
+
+---
+
+### Task 5
+
+Delete the Deployment and verify that the quota usage decreases.
+
+---
+
+# Real Production Example
+
+Imagine a company with three teams sharing one Kubernetes cluster:
+
+```text
+Cluster
+│
+├── development
+│     CPU: 2
+│     Memory: 4Gi
+│
+├── qa
+│     CPU: 4
+│     Memory: 8Gi
+│
+└── production
+      CPU: 16
+      Memory: 32Gi
+```
+
+Each team can only consume the resources allocated to its namespace, preventing one team's workloads from affecting the others.
+
+---
+
+# Summary
+
+```text
+Cluster
+      │
+      ▼
+Namespace
+      │
+      ▼
+ResourceQuota
+      │
+      ▼
+Pods
+      │
+      ▼
+Requests & Limits
+```
+
+* **Requests & Limits** protect the node from a single Pod consuming too many resources.
+* **ResourceQuota** protects the cluster by limiting the total resources used within a namespace.
+
+---
+
+# What's Next?
+
+The next topic is **Health Probes**, one of the most important production features in Kubernetes.
+
+You'll learn three different probes:
+
+1. **Liveness Probe** – Detects if an application is stuck and should be restarted.
+2. **Readiness Probe** – Determines whether an application is ready to receive traffic.
+3. **Startup Probe** – Gives slow-starting applications extra time before liveness checks begin.
+
+These probes are essential for building self-healing and highly available applications.

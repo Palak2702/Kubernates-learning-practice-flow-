@@ -1,0 +1,52 @@
+Namespaces
+A namespace is simply a logical separation.
+one physical office: 
+Company:      HR ,   Finance  ,  IT , Sales , Same building.
+
+Different departments.
+
+Similarly,
+
+Cluster :    default ,   kube-system ,   dev ,   qa ,  prod
+
+See namespaces: kubectl get namespaces
+You'll see something like
+
+default 
+kube-system
+kube-public
+
+Create namespace using command :
+kubectl create namespace dev
+Check : kubectl get namespaces
+Delete namespace : kubectl delete namespace dev 
+
+via yaml file : kubectl apply -f dev.yaml
+Describe namespace : kubectl describe namespace dev
+
+Update namespace: Apply again with new yaml file.
+Check kubectl get namespace dev --show-labels 
+Notice we don't recreate it—we update by changing YAML and running kubectl apply again.
+
+What is a namespace?
+
+Logical isolation inside a cluster.
+
+Does namespace create a new cluster?
+
+No.
+
+Can two namespaces have pods with same name?
+
+Yes.
+
+Example
+
+dev/nginx
+
+prod/nginx
+
+Both are valid.
+
+Default namespace?
+default

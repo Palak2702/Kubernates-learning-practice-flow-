@@ -1,0 +1,643 @@
+# Kubernetes Training - Lesson 11: StatefulSets
+
+## Recap
+
+So far you've deployed applications using:
+
+```text id="kz9k6m"
+Deployment
+        ↓
+ReplicaSet
+        ↓
+Pods
+```
+
+This works perfectly for:
+
+* Laravel APIs
+* React
+* Nginx
+* Spring Boot
+* Node.js
+
+These are **stateless** applications.
+
+---
+
+# What is a Stateless Application?
+
+Example:
+
+```text id="6vwazm"
+Laravel API
+```
+
+User sends a request.
+
+Pod-1 handles it.
+
+Next request:
+
+Pod-2 handles it.
+
+No problem.
+
+If Pod-1 dies:
+
+```text id="5krl4p"
+Pod-1
+
+↓
+
+Deleted
+
+↓
+
+Pod-4 Created
+```
+
+Everything still works because no important data was stored inside the Pod.
+
+---
+
+# But What About Databases?
+
+Imagine:
+
+```text id="7ykr6w"
+MySQL
+```
+
+or
+
+```text id="h2qkww"
+MongoDB
+```
+
+A Deployment creates Pods like:
+
+```text id="tp4p4h"
+mysql-x8kds
+
+mysql-9kls2
+
+mysql-qwe91
+```
+
+Delete a Pod:
+
+```text id="hn4b2n"
+mysql-x8kds
+
+↓
+
+mysql-lmn83
+```
+
+Everything changes:
+
+* Pod Name ❌
+* Pod IP ❌
+* Storage ❌ (unless PVC is used)
+
+Databases don't like that.
+
+---
+
+# StatefulSet Solves This
+
+Instead of random names:
+
+```text id="7ryvht"
+mysql-abc12
+
+mysql-xzy89
+```
+
+StatefulSet creates:
+
+```text id="mj6dxq"
+mysql-0
+
+mysql-1
+
+mysql-2
+```
+
+These names **never change**.
+
+Even after restart:
+
+```text id="i9z9u5"
+mysql-0
+
+↓
+
+Restart
+
+↓
+
+mysql-0
+```
+
+Same identity.
+
+---
+
+# Deployment vs StatefulSet
+
+Deployment:
+
+```text id="dkwl2m"
+Random Pod Names
+
+nginx-a8c91
+
+nginx-kd811
+```
+
+StatefulSet:
+
+```text id="jznzyt"
+Fixed Pod Names
+
+mysql-0
+
+mysql-1
+
+mysql-2
+```
+
+---
+
+# Why Stable Names Matter
+
+Imagine a MongoDB cluster.
+
+Server A knows Server B as:
+
+```text id="w8iwnm"
+mongo-1
+```
+
+If Kubernetes suddenly renames it:
+
+```text id="y4mxq0"
+mongo-hjk91
+```
+
+The cluster breaks.
+
+StatefulSet prevents this.
+
+---
+
+# StatefulSet Features
+
+✅ Stable Pod Name
+
+✅ Stable Network Identity
+
+✅ Stable Storage
+
+✅ Ordered Deployment
+
+✅ Ordered Shutdown
+
+---
+
+# StatefulSet YAML
+
+Create:
+
+```text id="n5nny6"
+11-statefulset/mysql-statefulset.yaml
+```
+
+```yaml
+apiVersion: apps/v1
+kind: StatefulSet
+
+metadata:
+  name: mysql
+
+spec:
+  serviceName: mysql-service
+
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: mysql
+
+  template:
+    metadata:
+      labels:
+        app: mysql
+
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8
+
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              value: password
+```
+
+Notice something new:
+
+```yaml
+serviceName: mysql-service
+```
+
+StatefulSets require a **Headless Service**.
+
+We'll create it next.
+
+---
+
+# Create Headless Service
+
+```yaml
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: mysql-service
+
+spec:
+  clusterIP: None
+
+  selector:
+    app: mysql
+
+  ports:
+    - port: 3306
+```
+
+Notice:
+
+```yaml
+clusterIP: None
+```
+
+This creates a **Headless Service**.
+
+Instead of load balancing, it gives each Pod its own DNS name.
+
+Example:
+
+```text id="xhn8tl"
+mysql-0.mysql-service
+
+mysql-1.mysql-service
+```
+
+---
+
+# Apply
+
+```bash
+kubectl apply -f service.yaml
+
+kubectl apply -f mysql-statefulset.yaml
+```
+
+---
+
+# Verify
+
+```bash
+kubectl get statefulsets
+```
+
+Shortcut:
+
+```bash
+kubectl get sts
+```
+
+---
+
+Check Pods:
+
+```bash
+kubectl get pods
+```
+
+Expected:
+
+```text id="6c5w3r"
+mysql-0
+
+mysql-1
+```
+
+No random names.
+
+---
+
+# Scale StatefulSet
+
+```bash
+kubectl scale sts mysql --replicas=3
+```
+
+Observe:
+
+```text id="5bzy0n"
+mysql-0
+
+mysql-1
+
+mysql-2
+```
+
+Created **one by one**, not all at once.
+
+---
+
+# Scale Down
+
+```bash
+kubectl scale sts mysql --replicas=1
+```
+
+Observe deletion order:
+
+```text id="8xowhk"
+mysql-2
+
+↓
+
+mysql-1
+
+↓
+
+mysql-0
+```
+
+Kubernetes removes Pods in reverse order to protect stateful applications.
+
+---
+
+# Compare with Deployment
+
+Deployment:
+
+```bash
+kubectl get pods
+```
+
+```text id="7lw8o2"
+nginx-a91bc
+
+nginx-b12de
+
+nginx-c44xy
+```
+
+Random names.
+
+---
+
+StatefulSet:
+
+```bash
+kubectl get pods
+```
+
+```text id="phsmff"
+mysql-0
+
+mysql-1
+
+mysql-2
+```
+
+Predictable names.
+
+---
+
+# StatefulSet + PVC
+
+In production, every StatefulSet Pod gets its own PVC.
+
+Example:
+
+```text id="h6f3lm"
+mysql-0
+
+↓
+
+PVC-0
+
+↓
+
+PV-0
+
+↓
+
+Disk-0
+```
+
+```text id="e7n3km"
+mysql-1
+
+↓
+
+PVC-1
+
+↓
+
+PV-1
+
+↓
+
+Disk-1
+```
+
+Each database replica has its own dedicated storage.
+
+---
+
+# Commands to Practice
+
+Create:
+
+```bash
+kubectl apply -f service.yaml
+kubectl apply -f mysql-statefulset.yaml
+```
+
+List:
+
+```bash
+kubectl get sts
+```
+
+Describe:
+
+```bash
+kubectl describe sts mysql
+```
+
+Scale:
+
+```bash
+kubectl scale sts mysql --replicas=3
+```
+
+Delete:
+
+```bash
+kubectl delete sts mysql
+```
+
+---
+
+# Interview Questions
+
+## When should you use a StatefulSet?
+
+For applications that need:
+
+* Stable identity
+* Stable storage
+* Ordered startup/shutdown
+
+Examples:
+
+* MySQL
+* PostgreSQL
+* MongoDB
+* Kafka
+* ZooKeeper
+
+---
+
+## When should you use a Deployment?
+
+For stateless applications:
+
+* Laravel
+* React
+* Nginx
+* Node.js
+* Spring Boot
+
+---
+
+## Why does a StatefulSet need a Headless Service?
+
+Because each Pod needs its own stable DNS name instead of a load-balanced virtual IP.
+
+---
+
+# Assignment
+
+### Task 1
+
+Create the Headless Service.
+
+Verify:
+
+```bash
+kubectl get svc
+```
+
+Look for:
+
+```text
+CLUSTER-IP = None
+```
+
+---
+
+### Task 2
+
+Create the StatefulSet.
+
+Verify:
+
+```bash
+kubectl get sts
+kubectl get pods
+```
+
+Confirm Pod names are:
+
+```text
+mysql-0
+mysql-1
+```
+
+---
+
+### Task 3
+
+Scale to:
+
+```text
+3 replicas
+```
+
+Observe:
+
+```text
+mysql-2
+```
+
+is created after `mysql-1`.
+
+---
+
+### Task 4
+
+Scale back to:
+
+```text
+1 replica
+```
+
+Watch the reverse deletion order.
+
+---
+
+# What You've Learned
+
+```text id="1tpgzb"
+Deployment
+      ↓
+Stateless Apps
+
+Random Pod Names
+```
+
+```text id="4tw5ey"
+StatefulSet
+      ↓
+Stateful Apps
+
+Stable Pod Names
+
+Stable Storage
+
+Stable Network Identity
+```
+
+---
+
+# Next Lesson
+
+Next we'll learn **DaemonSets**.
+
+This is another workload type, but instead of "run N replicas", the goal is:
+
+```text
+One Pod
+Per Node
+```
+
+You'll deploy something like a logging agent or monitoring agent and understand why tools such as **Fluent Bit**, **Prometheus Node Exporter**, and **Datadog Agent** are almost always deployed as DaemonSets.

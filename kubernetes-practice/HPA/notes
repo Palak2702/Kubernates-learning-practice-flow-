@@ -1,0 +1,680 @@
+# Kubernetes Training - Lesson 22: Horizontal Pod Autoscaler (HPA)
+
+## Recap
+
+So far, you've manually controlled the number of Pods.
+
+Example:
+
+```yaml
+spec:
+  replicas: 3
+```
+
+Kubernetes will always keep:
+
+```text
+3 Pods
+```
+
+But what happens when traffic suddenly increases?
+
+```text
+100 Users
+      ↓
+3 Pods
+```
+
+Everything works fine.
+
+Now traffic increases:
+
+```text
+10,000 Users
+       ↓
+Still 3 Pods
+```
+
+The Pods become overloaded.
+
+You could manually change:
+
+```yaml
+replicas: 10
+```
+
+But that's not practical.
+
+This is where **HPA** comes in.
+
+---
+
+# What is HPA?
+
+Horizontal Pod Autoscaler automatically increases or decreases the number of Pods based on resource usage.
+
+Most commonly:
+
+* CPU
+* Memory (requires metrics support)
+* Custom Metrics
+* External Metrics
+
+---
+
+# Horizontal vs Vertical Scaling
+
+## Horizontal Scaling
+
+```text
+Pod
+Pod
+Pod
+```
+
+Increase the number of Pods.
+
+---
+
+## Vertical Scaling
+
+```text
+Old Pod
+CPU = 250m
+
+↓
+
+New Pod
+CPU = 1000m
+```
+
+Increase the resources of existing Pods.
+
+HPA performs **horizontal** scaling.
+
+---
+
+# How HPA Works
+
+```text
+Users
+    │
+    ▼
+Deployment
+    │
+    ▼
+Pods
+    │
+CPU Usage
+    │
+    ▼
+Metrics Server
+    │
+    ▼
+HPA
+    │
+    ▼
+Increase / Decrease Replicas
+```
+
+Notice something important:
+
+HPA **does not read CPU usage directly**.
+
+It gets metrics from the **Metrics Server**.
+
+Without a Metrics Server:
+
+```text
+HPA
+
+↓
+
+Cannot Scale
+```
+
+---
+
+# Install Metrics Server (Minikube)
+
+Enable it:
+
+```bash
+minikube addons enable metrics-server
+```
+
+Verify:
+
+```bash
+kubectl get pods -n kube-system
+```
+
+You should see a metrics-server Pod.
+
+---
+
+# Verify Metrics
+
+Run:
+
+```bash
+kubectl top nodes
+```
+
+Then:
+
+```bash
+kubectl top pods
+```
+
+If these commands work, HPA can use CPU metrics.
+
+---
+
+# Deployment Requirements
+
+HPA works best when your Deployment already has **resource requests** defined.
+
+Example:
+
+```yaml
+resources:
+  requests:
+    cpu: "200m"
+    memory: "256Mi"
+
+  limits:
+    cpu: "500m"
+    memory: "512Mi"
+```
+
+Without CPU requests, HPA cannot calculate CPU utilization correctly.
+
+---
+
+# Create a Deployment
+
+Example:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: nginx
+
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: nginx
+
+  template:
+    metadata:
+      labels:
+        app: nginx
+
+    spec:
+      containers:
+
+      - name: nginx
+
+        image: nginx
+
+        resources:
+
+          requests:
+            cpu: "200m"
+
+          limits:
+            cpu: "500m"
+```
+
+Apply:
+
+```bash
+kubectl apply -f deployment.yaml
+```
+
+---
+
+# Create the HPA
+
+```yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+
+metadata:
+  name: nginx-hpa
+
+spec:
+
+  scaleTargetRef:
+
+    apiVersion: apps/v1
+
+    kind: Deployment
+
+    name: nginx
+
+  minReplicas: 2
+
+  maxReplicas: 10
+
+  metrics:
+
+  - type: Resource
+
+    resource:
+
+      name: cpu
+
+      target:
+
+        type: Utilization
+
+        averageUtilization: 50
+```
+
+---
+
+# Understanding Every Field
+
+## scaleTargetRef
+
+```yaml
+scaleTargetRef:
+```
+
+The Deployment that HPA controls.
+
+---
+
+## minReplicas
+
+```yaml
+minReplicas: 2
+```
+
+Never scale below:
+
+```text
+2 Pods
+```
+
+---
+
+## maxReplicas
+
+```yaml
+maxReplicas: 10
+```
+
+Never scale above:
+
+```text
+10 Pods
+```
+
+---
+
+## averageUtilization
+
+```yaml
+averageUtilization: 50
+```
+
+Target CPU utilization:
+
+```text
+50%
+```
+
+If CPU exceeds 50%:
+
+Increase Pods.
+
+If CPU drops well below the target:
+
+Decrease Pods (respecting stabilization timing).
+
+---
+
+# Apply
+
+```bash
+kubectl apply -f hpa.yaml
+```
+
+---
+
+# Verify
+
+```bash
+kubectl get hpa
+```
+
+Example:
+
+```text
+NAME
+
+nginx-hpa
+```
+
+---
+
+Describe:
+
+```bash
+kubectl describe hpa nginx-hpa
+```
+
+Observe:
+
+* Current Replicas
+* Desired Replicas
+* Current CPU
+* Target CPU
+
+---
+
+# Watch Scaling
+
+```bash
+kubectl get hpa -w
+```
+
+Watch the values change over time.
+
+---
+
+# Generate Load
+
+Open another terminal:
+
+```bash
+kubectl run load-generator \
+--image=busybox \
+-it --rm -- sh
+```
+
+Inside the Pod:
+
+```bash
+while true
+do
+wget -q -O- http://nginx-service
+done
+```
+
+This continuously sends requests to your application.
+
+Monitor:
+
+```bash
+kubectl get hpa -w
+```
+
+Eventually:
+
+```text
+Replicas
+
+2
+
+↓
+
+4
+
+↓
+
+6
+```
+
+depending on the observed CPU usage.
+
+---
+
+# Useful Commands
+
+Create:
+
+```bash
+kubectl apply -f hpa.yaml
+```
+
+List:
+
+```bash
+kubectl get hpa
+```
+
+Describe:
+
+```bash
+kubectl describe hpa nginx-hpa
+```
+
+Watch:
+
+```bash
+kubectl get hpa -w
+```
+
+Delete:
+
+```bash
+kubectl delete hpa nginx-hpa
+```
+
+Metrics:
+
+```bash
+kubectl top nodes
+
+kubectl top pods
+```
+
+---
+
+# Production Example
+
+Imagine an e-commerce website.
+
+```text
+Morning
+
+100 Users
+
+↓
+
+2 Pods
+```
+
+During a sale:
+
+```text
+50,000 Users
+
+↓
+
+CPU = 90%
+
+↓
+
+HPA
+
+↓
+
+10 Pods
+```
+
+After the sale:
+
+```text
+Traffic Drops
+
+↓
+
+CPU = 15%
+
+↓
+
+HPA
+
+↓
+
+3 Pods
+```
+
+The application automatically scales with demand.
+
+---
+
+# HPA vs Replica Count
+
+| Fixed Replicas                 | HPA                                |
+| ------------------------------ | ---------------------------------- |
+| Always the same number of Pods | Automatically adjusts Pod count    |
+| Manual scaling                 | Automatic scaling                  |
+| Good for simple environments   | Preferred for production workloads |
+
+---
+
+# Interview Questions
+
+## What is HPA?
+
+A Kubernetes resource that automatically scales the number of Pod replicas based on metrics such as CPU utilization.
+
+---
+
+## Does HPA create Pods directly?
+
+No.
+
+HPA changes the replica count of the target Deployment (or another scalable workload).
+
+The Deployment then creates or removes Pods.
+
+---
+
+## Can HPA work without Metrics Server?
+
+No.
+
+The Metrics Server provides the resource usage data that HPA needs.
+
+---
+
+## What metrics can HPA use?
+
+* CPU
+* Memory (when available)
+* Custom Metrics
+* External Metrics
+
+---
+
+# Assignment
+
+### Task 1
+
+Enable the Metrics Server:
+
+```bash
+minikube addons enable metrics-server
+```
+
+Verify:
+
+```bash
+kubectl top nodes
+kubectl top pods
+```
+
+---
+
+### Task 2
+
+Deploy an application with CPU requests and limits.
+
+---
+
+### Task 3
+
+Create an HPA:
+
+* minReplicas: 2
+* maxReplicas: 5
+* averageUtilization: 50
+
+Verify:
+
+```bash
+kubectl get hpa
+kubectl describe hpa
+```
+
+---
+
+### Task 4
+
+Generate load using the BusyBox Pod.
+
+Watch:
+
+```bash
+kubectl get hpa -w
+kubectl get deployment -w
+```
+
+Observe how the Deployment's replica count changes.
+
+---
+
+### Task 5
+
+Stop the load.
+
+Continue watching until the HPA gradually scales the Deployment back down.
+
+---
+
+# Summary
+
+```text
+Users
+    │
+    ▼
+Application
+    │
+    ▼
+CPU Usage
+    │
+    ▼
+Metrics Server
+    │
+    ▼
+Horizontal Pod Autoscaler
+    │
+    ▼
+Deployment
+    │
+    ▼
+Pods
+```
+
+HPA adjusts the **number of Pods**, not the resources of each Pod.
+
+---
+
+# What's Next?
+
+The next lesson is **Vertical Pod Autoscaler (VPA)**.
+
+Instead of creating more Pods, VPA increases or decreases the CPU and memory assigned to existing Pods.
+
+We'll also compare **HPA vs VPA**, discuss when to use each, and explain why running both on the same CPU metric can lead to conflicts in many scenarios.

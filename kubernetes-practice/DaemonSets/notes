@@ -1,0 +1,616 @@
+# Kubernetes Training - Lesson 12: DaemonSets
+
+## Recap
+
+Let's compare what you already know.
+
+### Pod
+
+Runs exactly one Pod.
+
+```text
+Node-1
+
+Pod
+```
+
+---
+
+### Deployment
+
+You decide how many Pods.
+
+```text
+replicas: 3
+
+↓
+
+Pod
+
+Pod
+
+Pod
+```
+
+Kubernetes decides where to place them.
+
+---
+
+### StatefulSet
+
+Also uses replicas.
+
+But Pods have:
+
+* Stable Names
+* Stable Storage
+* Stable Network Identity
+
+Example:
+
+```text
+mysql-0
+
+mysql-1
+
+mysql-2
+```
+
+---
+
+# What Problem Does DaemonSet Solve?
+
+Suppose your Kubernetes cluster has:
+
+```text
+Node-1
+
+Node-2
+
+Node-3
+```
+
+You install:
+
+```text
+Fluent Bit
+```
+
+to collect logs.
+
+You need:
+
+```text
+One Fluent Bit Pod
+
+ON EVERY NODE
+```
+
+Not:
+
+```text
+replicas: 3
+```
+
+because tomorrow someone adds:
+
+```text
+Node-4
+```
+
+You would need to remember to scale the Deployment.
+
+DaemonSet solves this automatically.
+
+---
+
+# DaemonSet Rule
+
+```text
+One Pod
+
+Per Node
+```
+
+Always.
+
+---
+
+# Architecture
+
+Cluster:
+
+```text
+Node-1
+
+Node-2
+
+Node-3
+```
+
+DaemonSet creates:
+
+```text
+Node-1
+
+Fluent Bit
+```
+
+```text
+Node-2
+
+Fluent Bit
+```
+
+```text
+Node-3
+
+Fluent Bit
+```
+
+Every node gets one Pod.
+
+---
+
+# What Happens When a New Node Joins?
+
+Before:
+
+```text
+Node-1
+
+Node-2
+```
+
+DaemonSet:
+
+```text
+Pod
+
+Pod
+```
+
+Add:
+
+```text
+Node-3
+```
+
+DaemonSet immediately creates:
+
+```text
+Pod
+```
+
+on Node-3.
+
+No manual action needed.
+
+---
+
+# Real Production Examples
+
+Most common DaemonSets:
+
+* Fluent Bit
+* Fluentd
+* Prometheus Node Exporter
+* Datadog Agent
+* New Relic Agent
+* Falco
+* Cilium Agent
+* Calico Node
+
+Notice a pattern?
+
+They all need to run on **every node**.
+
+---
+
+# Create DaemonSet
+
+Create folder:
+
+```text
+12-daemonset/
+```
+
+Create:
+
+```text
+daemonset.yaml
+```
+
+```yaml
+apiVersion: apps/v1
+kind: DaemonSet
+
+metadata:
+  name: nginx-daemon
+
+spec:
+  selector:
+    matchLabels:
+      app: nginx-daemon
+
+  template:
+    metadata:
+      labels:
+        app: nginx-daemon
+
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:latest
+```
+
+Notice:
+
+There is **no**:
+
+```yaml
+replicas:
+```
+
+DaemonSets don't use replicas.
+
+The number of Pods is automatically determined by the number of nodes.
+
+---
+
+# Apply
+
+```bash
+kubectl apply -f daemonset.yaml
+```
+
+---
+
+# Verify
+
+```bash
+kubectl get daemonsets
+```
+
+Shortcut:
+
+```bash
+kubectl get ds
+```
+
+Example:
+
+```text
+NAME
+
+nginx-daemon
+```
+
+---
+
+Check Pods:
+
+```bash
+kubectl get pods
+```
+
+If your cluster has:
+
+```text
+1 Node
+```
+
+You'll see:
+
+```text
+1 Pod
+```
+
+If your cluster has:
+
+```text
+3 Nodes
+```
+
+You'll see:
+
+```text
+3 Pods
+```
+
+---
+
+# Check Which Node
+
+```bash
+kubectl get pods -o wide
+```
+
+Observe:
+
+```text
+POD
+
+NODE
+```
+
+Each Pod is scheduled on a different node.
+
+---
+
+# Describe DaemonSet
+
+```bash
+kubectl describe ds nginx-daemon
+```
+
+Study:
+
+* Desired Pods
+* Current Pods
+* Ready Pods
+* Events
+
+---
+
+# Delete One Pod
+
+```bash
+kubectl delete pod POD_NAME
+```
+
+Observe:
+
+DaemonSet creates another Pod **on the same node**.
+
+---
+
+# Multi-Node Demo (Kind)
+
+Earlier you created a single-node Kind cluster.
+
+Now create a multi-node cluster.
+
+Create:
+
+```text
+kind-config.yaml
+```
+
+```yaml
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker
+```
+
+Create cluster:
+
+```bash
+kind create cluster --name daemon-lab --config kind-config.yaml
+```
+
+Verify:
+
+```bash
+kubectl get nodes
+```
+
+Expected:
+
+```text
+control-plane
+
+worker
+
+worker
+```
+
+Now apply the DaemonSet.
+
+Check:
+
+```bash
+kubectl get pods -o wide
+```
+
+You should see:
+
+```text
+3 Pods
+
+1 on each node
+```
+
+This is the best way to understand DaemonSets.
+
+---
+
+# Deployment vs DaemonSet
+
+Deployment:
+
+```yaml
+replicas: 3
+```
+
+Means:
+
+```text
+Run 3 Pods
+```
+
+Kubernetes chooses the nodes.
+
+---
+
+DaemonSet:
+
+```text
+Run
+
+1 Pod
+
+Per Node
+```
+
+The number of Pods changes automatically with the number of nodes.
+
+---
+
+# Commands to Practice
+
+Create:
+
+```bash
+kubectl apply -f daemonset.yaml
+```
+
+List:
+
+```bash
+kubectl get ds
+```
+
+Describe:
+
+```bash
+kubectl describe ds nginx-daemon
+```
+
+Show node placement:
+
+```bash
+kubectl get pods -o wide
+```
+
+Delete:
+
+```bash
+kubectl delete ds nginx-daemon
+```
+
+---
+
+# Interview Questions
+
+## What is a DaemonSet?
+
+A controller that ensures one Pod runs on every eligible node in the cluster.
+
+---
+
+## Does a DaemonSet use replicas?
+
+No.
+
+The number of Pods depends on the number of nodes.
+
+---
+
+## When should you use a DaemonSet?
+
+When every node needs to run the same application.
+
+Examples:
+
+* Logging agents
+* Monitoring agents
+* Security agents
+* Networking plugins
+
+---
+
+## What happens when a new node joins the cluster?
+
+The DaemonSet automatically schedules a Pod on that node.
+
+---
+
+# Assignment
+
+### Task 1
+
+Create a DaemonSet.
+
+Verify:
+
+```bash
+kubectl get ds
+kubectl get pods
+```
+
+---
+
+### Task 2
+
+Run:
+
+```bash
+kubectl get pods -o wide
+```
+
+Identify the node where the Pod is running.
+
+---
+
+### Task 3
+
+Delete the DaemonSet Pod.
+
+Verify that Kubernetes recreates it automatically.
+
+---
+
+### Task 4 (Highly Recommended)
+
+Create a **3-node Kind cluster**.
+
+Apply the same DaemonSet.
+
+Verify that one Pod runs on each node using:
+
+```bash
+kubectl get nodes
+kubectl get pods -o wide
+```
+
+This is the experiment that makes the DaemonSet concept stick.
+
+---
+
+# Summary
+
+| Controller  | Controls              | Typical Use                           |
+| ----------- | --------------------- | ------------------------------------- |
+| Pod         | One Pod               | Testing, debugging                    |
+| Deployment  | N replicas            | Stateless apps (Laravel, React, APIs) |
+| ReplicaSet  | Maintains Pod count   | Usually managed by Deployments        |
+| StatefulSet | Stable Pods + Storage | MySQL, PostgreSQL, MongoDB            |
+| DaemonSet   | One Pod per node      | Logging, monitoring, security agents  |
+
+---
+
+# What's Next?
+
+Next we'll learn **Jobs**.
+
+Jobs are completely different from the controllers you've seen so far:
+
+* Deployments run forever.
+* StatefulSets run forever.
+* DaemonSets run as long as the node exists.
+* **Jobs run until a task is completed, then stop.**
+
+That's why Jobs are commonly used for:
+
+* Database migrations
+* Backup scripts
+* Data import/export
+* Report generation
+* One-time batch processing
+
+Understanding Jobs and then CronJobs will complete your knowledge of Kubernetes workload controllers.

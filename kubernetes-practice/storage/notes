@@ -1,0 +1,380 @@
+Excellent. Now you're at the point where Kubernetes starts becoming more than just running containers.
+
+Current knowledge:
+
+```text
+Namespace
+    ↓
+Deployment
+    ↓
+ReplicaSet
+    ↓
+Pods
+    ↓
+Service
+```
+
+Now we solve a very important production problem.
+
+# Lesson 7: Storage Fundamentals
+
+## Problem
+
+Create a Pod:
+
+```text
+nginx-pod
+```
+
+Create a file inside it:
+
+```bash
+echo "hello" > test.txt
+```
+
+Now delete the Pod.
+
+Kubernetes creates a new Pod.
+
+Check:
+
+```bash
+cat test.txt
+```
+
+File is gone.
+
+Why?
+
+Because Pod storage is **ephemeral** (temporary).
+
+---
+
+## Real Example
+
+Suppose you run:
+
+```text
+MySQL
+PostgreSQL
+MongoDB
+Redis
+```
+
+inside Kubernetes.
+
+Data stored inside the container.
+
+Pod crashes.
+
+New Pod created.
+
+Without persistent storage:
+
+```text
+❌ All database data lost
+```
+
+This is why Kubernetes has storage concepts.
+
+---
+
+# Storage Architecture
+
+```text
+Application
+     ↓
+PVC
+     ↓
+PV
+     ↓
+Disk
+```
+
+Think:
+
+```text
+Developer
+    ↓
+PVC (Request)
+
+Admin/Cloud
+    ↓
+PV (Actual Storage)
+```
+
+PVC asks for storage.
+
+PV provides storage.
+
+---
+
+# Before PV and PVC
+
+Let's first prove the problem.
+
+Create:
+
+```text
+07-storage/busybox-pod.yaml
+```
+
+```yaml
+apiVersion: v1
+kind: Pod
+
+metadata:
+  name: busybox
+
+spec:
+  containers:
+    - name: busybox
+      image: busybox
+      command: ["sleep","3600"]
+```
+
+Apply:
+
+```bash
+kubectl apply -f busybox-pod.yaml
+```
+
+---
+
+# Enter Pod
+
+```bash
+kubectl exec -it busybox -- sh
+```
+
+Create file:
+
+```bash
+echo "kubernetes practice" > data.txt
+
+cat data.txt
+```
+
+Exit:
+
+```bash
+exit
+```
+
+---
+
+# Delete Pod
+
+```bash
+kubectl delete pod busybox
+```
+
+Recreate:
+
+```bash
+kubectl apply -f busybox-pod.yaml
+```
+
+Enter again:
+
+```bash
+kubectl exec -it busybox -- sh
+```
+
+Check:
+
+```bash
+cat data.txt
+```
+
+Result:
+
+```text
+No such file
+```
+
+Data disappeared.
+
+This is the storage problem Kubernetes solves.
+
+---
+
+# What is a Persistent Volume (PV)?
+
+PV is actual storage.
+
+Examples:
+
+```text
+EBS Volume (AWS)
+
+Azure Disk
+
+GCE Persistent Disk
+
+NFS
+
+Local Disk
+```
+
+Kubernetes sees these as:
+
+```text
+Persistent Volume
+```
+
+---
+
+# What is a PVC?
+
+PVC means:
+
+```text
+Persistent Volume Claim
+```
+
+Think:
+
+```text
+I need:
+
+5GB storage
+
+ReadWriteOnce
+```
+
+PVC asks for it.
+
+Kubernetes finds a matching PV.
+
+---
+
+# Analogy
+
+Apartment Building:
+
+```text
+PV = Apartment
+
+PVC = Tenant Request
+```
+
+Tenant says:
+
+```text
+Need 2 BHK
+```
+
+Apartment allocated.
+
+---
+
+# Commands You'll Use
+
+List PVs:
+
+```bash
+kubectl get pv
+```
+
+---
+
+List PVCs:
+
+```bash
+kubectl get pvc
+```
+
+---
+
+Describe PV:
+
+```bash
+kubectl describe pv
+```
+
+---
+
+Describe PVC:
+
+```bash
+kubectl describe pvc
+```
+
+---
+
+# What Comes Next
+
+Now that you understand the problem, the next hands-on lesson is:
+
+```text
+Persistent Volumes (PV)
+```
+
+where you'll:
+
+✅ Create an actual PV
+
+✅ Inspect it
+
+✅ Understand capacity
+
+✅ Understand access modes
+
+✅ See PV states
+
+```text
+Available
+
+Bound
+
+Released
+
+Failed
+```
+
+Then after PV we'll do:
+
+```text
+PVC
+↓
+StorageClass
+↓
+StatefulSet
+```
+
+and finally you'll run a database with persistent storage.
+
+---
+
+# Assignment Before Moving Forward
+
+Create the BusyBox Pod.
+
+Practice:
+
+```bash
+kubectl apply -f busybox-pod.yaml
+
+kubectl exec -it busybox -- sh
+
+echo "hello" > data.txt
+
+cat data.txt
+
+exit
+
+kubectl delete pod busybox
+
+kubectl apply -f busybox-pod.yaml
+
+kubectl exec -it busybox -- sh
+
+cat data.txt
+```
+
+Observe the data loss yourself.
+
+That experience is important because otherwise PV/PVC feels unnecessary.
+
+Once you've done that, the next lesson is **Persistent Volumes (PV)** where we'll create real storage and inspect how Kubernetes manages it.

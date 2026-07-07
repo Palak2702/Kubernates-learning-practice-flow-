@@ -1,0 +1,598 @@
+Perfect. Since you've completed:
+
+```text
+✅ Namespaces
+✅ Pods
+✅ Deployments
+✅ Labels & Selectors
+✅ Rolling Updates
+✅ ReplicaSets
+```
+
+Now we move to the first networking concept:
+
+# Services
+
+Before Services, your architecture looks like:
+
+```text
+Deployment
+      ↓
+ReplicaSet
+      ↓
+Pods
+```
+
+Problem:
+
+```text
+Pod A wants to call Pod B
+```
+
+How?
+
+Pod IPs change.
+
+Example:
+
+```text
+Backend Pod
+
+10.244.0.5
+
+↓
+
+Pod Restart
+
+↓
+
+10.244.0.8
+```
+
+The IP changed.
+
+Your frontend breaks.
+
+---
+
+# Why Services Exist
+
+Service provides:
+
+```text
+Stable Name
+
+Stable IP
+
+Load Balancing
+
+Service Discovery
+```
+
+Think:
+
+```text
+Pods = Employees
+
+Service = Reception Desk
+```
+
+Employees may come and go.
+
+Reception number stays the same.
+
+---
+
+# Types of Services
+
+You should know these:
+
+```text
+ClusterIP
+
+NodePort
+
+LoadBalancer
+
+ExternalName
+```
+
+We'll practice:
+
+```text
+ClusterIP
+↓
+NodePort
+```
+
+first.
+
+---
+
+# Architecture
+
+Without Service
+
+```text
+Frontend
+     ↓
+Pod IP
+     ↓
+Backend
+```
+
+Bad.
+
+---
+
+With Service
+
+```text
+Frontend
+     ↓
+backend-service
+     ↓
+Backend Pods
+```
+
+Good.
+
+---
+
+# Step 1
+
+Create Deployment
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: nginx-deployment
+
+spec:
+  replicas: 3
+
+  selector:
+    matchLabels:
+      app: nginx
+
+  template:
+    metadata:
+      labels:
+        app: nginx
+
+    spec:
+      containers:
+        - name: nginx
+          image: nginx
+          ports:
+            - containerPort: 80
+```
+
+Apply:
+
+```bash
+kubectl apply -f deployment.yaml
+```
+
+Verify:
+
+```bash
+kubectl get deploy
+kubectl get pods
+```
+
+---
+
+# Create ClusterIP Service
+
+Create:
+
+```text
+06-services/clusterip.yaml
+```
+
+```yaml
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: nginx-service
+
+spec:
+  selector:
+    app: nginx
+
+  ports:
+    - port: 80
+      targetPort: 80
+
+  type: ClusterIP
+```
+
+Apply:
+
+```bash
+kubectl apply -f clusterip.yaml
+```
+
+---
+
+# Check Service
+
+```bash
+kubectl get svc
+```
+
+Expected:
+
+```text
+NAME             TYPE        CLUSTER-IP
+
+nginx-service    ClusterIP   10.x.x.x
+```
+
+---
+
+# Understand Selector
+
+Service uses:
+
+```yaml
+selector:
+  app: nginx
+```
+
+and finds:
+
+```yaml
+labels:
+  app: nginx
+```
+
+Pods.
+
+Exactly like Deployment selectors.
+
+---
+
+# Verify Endpoints
+
+Very important command:
+
+```bash
+kubectl get endpoints
+```
+
+or
+
+```bash
+kubectl describe svc nginx-service
+```
+
+You'll see:
+
+```text
+Pod1 IP
+
+Pod2 IP
+
+Pod3 IP
+```
+
+These are the backend Pods.
+
+---
+
+# Service Discovery
+
+Start temporary Pod:
+
+```bash
+kubectl run test-pod \
+--image=busybox \
+-it --rm -- sh
+```
+
+Inside container:
+
+```bash
+wget -qO- http://nginx-service
+```
+
+or
+
+```bash
+nslookup nginx-service
+```
+
+Observe:
+
+Service name resolves automatically.
+
+This is Kubernetes DNS.
+
+---
+
+# ClusterIP Limitation
+
+ClusterIP works:
+
+```text
+Inside Cluster
+```
+
+only.
+
+Cannot access from browser.
+
+---
+
+# NodePort Service
+
+Now expose application externally.
+
+Create:
+
+```yaml
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: nginx-nodeport
+
+spec:
+  selector:
+    app: nginx
+
+  ports:
+    - port: 80
+      targetPort: 80
+      nodePort: 30080
+
+  type: NodePort
+```
+
+Apply:
+
+```bash
+kubectl apply -f nodeport.yaml
+```
+
+---
+
+# Verify
+
+```bash
+kubectl get svc
+```
+
+Expected:
+
+```text
+NAME            TYPE       PORT(S)
+
+nginx-nodeport  NodePort   80:30080/TCP
+```
+
+---
+
+# Access Application
+
+## Minikube
+
+Get IP:
+
+```bash
+minikube ip
+```
+
+Open:
+
+```text
+http://MINIKUBE_IP:30080
+```
+
+---
+
+## Kind
+
+Use:
+
+```bash
+kubectl port-forward svc/nginx-nodeport 8080:80
+```
+
+Then:
+
+```text
+http://localhost:8080
+```
+
+---
+
+# Load Balancing Demo
+
+Keep:
+
+```bash
+kubectl get pods -o wide
+```
+
+Open nginx repeatedly.
+
+Traffic is distributed across Pods.
+
+Service acts as a load balancer.
+
+---
+
+# Useful Commands
+
+List services
+
+```bash
+kubectl get svc
+```
+
+Describe service
+
+```bash
+kubectl describe svc nginx-service
+```
+
+Show endpoints
+
+```bash
+kubectl get endpoints
+```
+
+Delete service
+
+```bash
+kubectl delete svc nginx-service
+```
+
+Export yaml
+
+```bash
+kubectl get svc nginx-service -o yaml
+```
+
+---
+
+# Interview Questions
+
+## Why not use Pod IP directly?
+
+Because Pod IPs change.
+
+---
+
+## What does a Service provide?
+
+```text
+Stable Networking
+
+Load Balancing
+
+Service Discovery
+```
+
+---
+
+## Difference
+
+ClusterIP:
+
+```text
+Internal only
+```
+
+NodePort:
+
+```text
+External access
+```
+
+---
+
+## How does Service find Pods?
+
+Using:
+
+```yaml
+selector:
+```
+
+matching Pod labels.
+
+---
+
+# Assignment
+
+### Task 1
+
+Create nginx Deployment:
+
+```yaml
+replicas: 3
+```
+
+---
+
+### Task 2
+
+Create ClusterIP Service.
+
+Verify:
+
+```bash
+kubectl get svc
+
+kubectl get endpoints
+
+kubectl describe svc nginx-service
+```
+
+---
+
+### Task 3
+
+Launch busybox test pod.
+
+Verify:
+
+```bash
+nslookup nginx-service
+
+wget http://nginx-service
+```
+
+---
+
+### Task 4
+
+Create NodePort Service.
+
+Access nginx from browser.
+
+---
+
+### Task 5
+
+Delete one nginx Pod.
+
+Verify:
+
+```bash
+kubectl get endpoints
+```
+
+Service automatically updates endpoints.
+
+---
+
+# What You've Learned So Far
+
+```text
+Namespace
+    ↓
+Deployment
+    ↓
+ReplicaSet
+    ↓
+Pods
+    ↓
+Service
+```
+
+This is the minimum architecture behind most Kubernetes applications.
+
+---
+
+
+```
+
+

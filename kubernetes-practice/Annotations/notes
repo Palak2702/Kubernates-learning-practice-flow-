@@ -1,0 +1,469 @@
+# Kubernetes Training - Lesson 18: Annotations
+
+## Recap
+
+You've already learned **Labels**.
+
+Example:
+
+```yaml
+metadata:
+  labels:
+    app: frontend
+    env: production
+```
+
+Labels are used by Kubernetes for:
+
+* Selectors
+* Services
+* Deployments
+* ReplicaSets
+
+Example:
+
+```yaml
+selector:
+  matchLabels:
+    app: frontend
+```
+
+So Labels help Kubernetes **identify and select resources**.
+
+---
+
+# Then What Are Annotations?
+
+Annotations are also key-value pairs.
+
+Example:
+
+```yaml
+metadata:
+  annotations:
+    description: "Frontend application"
+```
+
+But unlike Labels:
+
+❌ Kubernetes does **not** use annotations for selecting resources.
+
+Instead, annotations provide **additional metadata or instructions** to tools and controllers.
+
+Think of them as **notes or configuration hints**.
+
+---
+
+# Labels vs Annotations
+
+| Labels                                       | Annotations                                                     |
+| -------------------------------------------- | --------------------------------------------------------------- |
+| Used for selecting resources                 | Not used for selection                                          |
+| Small key-value pairs                        | Can store larger values                                         |
+| Used by Deployments, Services, ReplicaSets   | Used by Ingress Controllers, monitoring, cloud providers, CI/CD |
+| Affect Kubernetes behavior through selectors | Provide metadata or controller-specific configuration           |
+
+---
+
+# Real Production Examples
+
+## 1. NGINX Ingress
+
+Suppose you want to rewrite URLs.
+
+```yaml
+metadata:
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+```
+
+The NGINX Ingress Controller reads this annotation and changes how requests are routed.
+
+Kubernetes itself doesn't understand this annotation—the **Ingress Controller** does.
+
+---
+
+## 2. Force HTTPS
+
+```yaml
+metadata:
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+```
+
+Now HTTP traffic automatically redirects to HTTPS.
+
+---
+
+## 3. Increase Upload Size
+
+```yaml
+metadata:
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+```
+
+Useful for applications where users upload files.
+
+---
+
+## 4. Monitoring (Prometheus)
+
+```yaml
+metadata:
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+```
+
+Prometheus reads these annotations and starts collecting metrics.
+
+---
+
+## 5. AWS Load Balancer
+
+```yaml
+metadata:
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: "nlb"
+```
+
+AWS Load Balancer Controller reads this and provisions a Network Load Balancer.
+
+---
+
+# Create a Deployment with Annotations
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: frontend
+
+  annotations:
+    owner: "devops-team"
+    environment: "development"
+    version: "1.0"
+
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: frontend
+
+  template:
+    metadata:
+      labels:
+        app: frontend
+
+    spec:
+      containers:
+        - name: nginx
+          image: nginx
+```
+
+These annotations don't change Kubernetes behavior.
+
+They're simply stored as metadata.
+
+---
+
+# Apply
+
+```bash
+kubectl apply -f deployment.yaml
+```
+
+---
+
+# View Annotations
+
+```bash
+kubectl describe deployment frontend
+```
+
+Look for:
+
+```text
+Annotations
+```
+
+---
+
+You can also export YAML:
+
+```bash
+kubectl get deployment frontend -o yaml
+```
+
+Search for:
+
+```yaml
+metadata:
+  annotations:
+```
+
+---
+
+# Adding Annotations to an Existing Resource
+
+Instead of editing the YAML:
+
+```bash
+kubectl annotate deployment frontend \
+owner=platform-team
+```
+
+Verify:
+
+```bash
+kubectl describe deployment frontend
+```
+
+---
+
+# Remove an Annotation
+
+```bash
+kubectl annotate deployment frontend owner-
+```
+
+Notice the trailing `-`.
+
+---
+
+# Ingress Example
+
+Without annotations:
+
+```text
+Browser
+
+↓
+
+Ingress
+
+↓
+
+Service
+```
+
+With annotations:
+
+```yaml
+metadata:
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+```
+
+The Ingress Controller changes its behavior.
+
+This is why Ingress manifests often contain many annotations.
+
+---
+
+# Labels and Annotations Together
+
+A real Deployment:
+
+```yaml
+metadata:
+
+  labels:
+    app: laravel
+    tier: backend
+
+  annotations:
+    owner: platform-team
+    deployed-by: github-actions
+    release: v1.4.2
+```
+
+Labels:
+
+Used by Kubernetes.
+
+Annotations:
+
+Used by humans, CI/CD pipelines, monitoring systems, or controllers.
+
+---
+
+# Useful Commands
+
+Create:
+
+```bash
+kubectl apply -f deployment.yaml
+```
+
+Describe:
+
+```bash
+kubectl describe deployment frontend
+```
+
+Export:
+
+```bash
+kubectl get deployment frontend -o yaml
+```
+
+Add:
+
+```bash
+kubectl annotate deployment frontend owner=platform-team
+```
+
+Remove:
+
+```bash
+kubectl annotate deployment frontend owner-
+```
+
+---
+
+# Interview Questions
+
+## What is an annotation?
+
+A key-value pair used to attach metadata or controller-specific configuration to Kubernetes resources.
+
+---
+
+## Can annotations be used by selectors?
+
+No.
+
+Only labels are used for selectors.
+
+---
+
+## What is the difference between labels and annotations?
+
+Labels identify and group resources.
+
+Annotations store metadata or configuration for tools and controllers.
+
+---
+
+## Give some real-world annotation examples.
+
+* NGINX Ingress Controller
+* Prometheus scraping
+* AWS Load Balancer configuration
+* CI/CD deployment metadata
+
+---
+
+# Assignment
+
+### Task 1
+
+Create a Deployment with these annotations:
+
+```yaml
+owner: devops-team
+environment: development
+version: 1.0
+```
+
+Verify them with:
+
+```bash
+kubectl describe deployment frontend
+```
+
+---
+
+### Task 2
+
+Add a new annotation without modifying the YAML:
+
+```bash
+kubectl annotate deployment frontend \
+maintainer=your-name
+```
+
+Verify it.
+
+---
+
+### Task 3
+
+Remove the annotation:
+
+```bash
+kubectl annotate deployment frontend \
+maintainer-
+```
+
+Verify that it is removed.
+
+---
+
+### Task 4
+
+Open the Ingress YAML from the previous lesson.
+
+Add:
+
+```yaml
+metadata:
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+```
+
+Understand that the NGINX Ingress Controller—not Kubernetes itself—reads this annotation and changes its behavior.
+
+---
+
+# Summary
+
+```text
+Labels
+      │
+      ├── Used by Kubernetes
+      ├── Used in selectors
+      └── Used to group resources
+
+Annotations
+      │
+      ├── Not used for selectors
+      ├── Store metadata
+      └── Configure external controllers and tools
+```
+
+---
+
+# 🎉 Networking Section Complete
+
+You now understand:
+
+* Services
+* Ingress
+* Ingress Controllers
+* Labels
+* Annotations
+
+This completes the networking fundamentals needed for most Kubernetes applications.
+
+---
+
+# Next Lesson
+
+Next we'll move into **production resource management**, starting with:
+
+## Resource Requests & Limits
+
+You'll learn:
+
+* Why Pods can consume too much CPU or memory
+* How Kubernetes schedules Pods based on resource requests
+* How limits prevent applications from using excessive resources
+* What happens when a container exceeds its memory limit (OOMKilled)
+* Why every production Deployment should define requests and limits
+
+This is one of the most important topics for running stable applications in Kubernetes.

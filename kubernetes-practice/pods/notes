@@ -1,0 +1,425 @@
+# Kubernetes Training - Lesson 2: Pods
+
+## What is a Pod?
+
+A Pod is the **smallest deployable unit in Kubernetes**.
+
+Think of it like this:
+
+```
+Cluster
+    ↓
+Node
+    ↓
+Pod
+    ↓
+Container(s)
+```
+
+A Pod usually contains one container, although it can contain multiple tightly coupled containers.
+
+Example:
+
+```
+Pod
+   ├── nginx container
+```
+
+or
+
+```
+Pod
+   ├── app container
+   ├── log-agent container
+```
+
+---
+
+# Pod Lifecycle
+
+```
+Write YAML
+
+↓
+
+kubectl apply -f pod.yaml
+
+↓
+
+kubectl get pods
+
+↓
+
+kubectl describe pod
+
+↓
+
+kubectl logs pod
+
+↓
+
+Modify YAML
+
+↓
+
+kubectl apply -f pod.yaml
+
+↓
+
+kubectl delete pod
+```
+
+---
+
+# Step 1: Create Folder
+
+```
+kubernetes-practice/
+
+    02-pods/
+
+        nginx-pod.yaml
+```
+
+---
+
+# Step 2: Write Your First Pod YAML
+
+```yaml
+apiVersion: v1
+kind: Pod
+
+metadata:
+  name: nginx-pod
+
+spec:
+  containers:
+    - name: nginx
+      image: nginx:latest
+```
+
+Do NOT copy-paste without understanding.
+
+Understand every field:
+
+* apiVersion → API version for this resource
+* kind → Resource type
+* metadata → Information about the resource
+* metadata.name → Pod name
+* spec → Desired state
+* containers → List of containers
+* name → Container name
+* image → Docker image
+
+---
+
+# Step 3: Create Pod
+
+```
+kubectl apply -f nginx-pod.yaml
+```
+
+Expected:
+
+```
+pod/nginx-pod created
+```
+
+---
+
+# Step 4: List Pods
+
+```
+kubectl get pods
+```
+
+Expected:
+
+```
+NAME          READY   STATUS    RESTARTS
+
+nginx-pod     1/1     Running   0
+```
+
+---
+
+# Step 5: More Details
+
+```
+kubectl get pods -o wide
+```
+
+Observe:
+
+* Pod IP
+* Node
+* Status
+
+o/p
+NAME        READY   STATUS    RESTARTS   AGE   IP           NODE       NOMINATED NODE   READINESS GATES
+nginx-pod   1/1     Running   0          34s   10.244.0.5   minikube   <none>           <none>
+
+What is 10.244.0.5?
+
+10.244.0.5 is the Pod IP address.
+
+Every Pod gets its own IP inside the Kubernetes cluster.
+This IP is assigned by the cluster networking plugin (CNI).
+Other Pods can use this IP to communicate directly with nginx-pod.
+The 10.244.x.x range is an internal cluster network and is not accessible from your Windows machine directly.
+
+What is NODE = minikube?
+The NODE column tells you which worker node is running the Pod.
+
+In your case:
+
+NODE
+minikube
+
+
+---
+
+# Step 6: Describe Pod
+
+```
+kubectl describe pod nginx-pod
+```
+
+Observe:
+
+* Labels
+* Node
+* IP
+* Events
+* Container information
+
+This command is one of the most important for debugging.
+
+---
+
+# Step 7: Logs
+
+```
+kubectl logs nginx-pod
+```
+
+For a simple nginx container there may not be much output, but learn this command because it is heavily used in production.
+
+---
+
+# Step 8: Export Running YAML
+
+```
+kubectl get pod nginx-pod -o yaml
+```
+
+Study the generated YAML.
+
+Notice Kubernetes automatically adds many fields that you did not write.
+
+---
+
+# Step 9: Watch Pod
+
+```
+kubectl get pods -w
+```
+
+This continuously watches for changes.
+
+Stop with:
+
+```
+CTRL + C
+```
+
+---
+
+# Step 10: Delete Pod
+
+```
+kubectl delete pod nginx-pod
+```
+
+or
+
+```
+kubectl delete -f nginx-pod.yaml
+```
+
+---
+
+# Step 11: Recreate
+
+```
+kubectl apply -f nginx-pod.yaml
+```
+
+Practice deleting and recreating several times.
+
+---
+
+# Step 12: Add Labels
+
+Modify YAML:
+
+```yaml
+apiVersion: v1
+kind: Pod
+
+metadata:
+  name: nginx-pod
+
+  labels:
+    app: nginx
+    env: dev
+
+spec:
+  containers:
+    - name: nginx
+      image: nginx:latest
+```
+
+Apply again:
+
+```
+kubectl apply -f nginx-pod.yaml
+```
+
+Check labels:
+
+```
+kubectl get pods --show-labels
+```
+
+---
+
+# Step 13: Filter Using Labels
+
+```
+kubectl get pods -l app=nginx
+```
+
+```
+kubectl get pods -l env=dev
+```
+
+Later, Deployments and Services will rely on these labels.
+
+---
+
+# Step 14: Common Commands You Must Memorize
+
+Create:
+
+```
+kubectl apply -f nginx-pod.yaml
+```
+
+List:
+
+```
+kubectl get pods
+```
+
+Detailed list:
+
+```
+kubectl get pods -o wide
+```
+
+Watch:
+
+```
+kubectl get pods -w
+```
+
+Describe:
+
+```
+kubectl describe pod nginx-pod
+```
+
+Logs:
+
+```
+kubectl logs nginx-pod
+```
+
+Export YAML:
+
+```
+kubectl get pod nginx-pod -o yaml
+```
+
+Delete:
+
+```
+kubectl delete pod nginx-pod
+```
+
+or
+
+```
+kubectl delete -f nginx-pod.yaml
+```
+
+---
+
+# Interview Questions
+
+### What is a Pod?
+
+The smallest deployable unit in Kubernetes that runs one or more containers.
+
+---
+
+### Can a Pod have multiple containers?
+
+Yes.
+
+---
+
+### Is a Pod the same as a container?
+
+No.
+
+A Pod is a Kubernetes object that wraps one or more containers.
+
+---
+
+### Which command shows Pod events?
+
+```
+kubectl describe pod <pod-name>
+```
+
+---
+
+### Which command shows container logs?
+
+```
+kubectl logs <pod-name>
+```
+
+---
+
+# Assignment
+
+Create these Pods yourself:
+
+1. nginx-pod
+2. apache-pod (using httpd image)
+3. busybox-pod
+
+For each Pod:
+
+* Create it
+* List it
+* Describe it
+* View logs
+* Export YAML
+* Delete it
+* Recreate it
+
+Do not move to Deployments until you are comfortable performing these operations without looking at notes.
