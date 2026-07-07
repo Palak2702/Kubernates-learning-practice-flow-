@@ -1,0 +1,768 @@
+# Kubernetes Training - Lesson 25: Taints & Tolerations
+
+## Recap
+
+In the previous lesson, you learned **Node Affinity**.
+
+```text
+Pod
+ │
+ │ "I want to run on SSD nodes."
+ ▼
+Scheduler
+ │
+ ▼
+Node (disk=ssd)
+```
+
+The **Pod chooses** where it wants to run.
+
+But what if the **Node** wants to reject Pods?
+
+Example:
+
+```text
+GPU Node
+
+↓
+
+Only AI workloads allowed.
+```
+
+How can the node reject every other Pod?
+
+This is where **Taints & Tolerations** come in.
+
+---
+
+# The Basic Idea
+
+Think of a club.
+
+### Node Affinity
+
+The customer chooses which club to visit.
+
+```text
+"I want this club."
+```
+
+### Taints
+
+The club has a security guard.
+
+```text
+"No entry without VIP pass."
+```
+
+### Toleration
+
+The customer shows the VIP pass.
+
+```text
+"Okay, you're allowed."
+```
+
+Exactly the same idea in Kubernetes.
+
+---
+
+# What is a Taint?
+
+A taint is applied to a **Node**.
+
+It tells Kubernetes:
+
+> "Don't schedule Pods here unless they tolerate this taint."
+
+---
+
+# Add a Taint
+
+Example:
+
+```bash
+kubectl taint nodes minikube \
+dedicated=database:NoSchedule
+```
+
+Let's understand it.
+
+```text
+dedicated = key
+
+database = value
+
+NoSchedule = effect
+```
+
+Meaning:
+
+```text
+This node is dedicated for database workloads.
+
+Don't schedule other Pods here.
+```
+
+---
+
+# View Taints
+
+```bash
+kubectl describe node minikube
+```
+
+Search for:
+
+```text
+Taints:
+```
+
+Example:
+
+```text
+dedicated=database:NoSchedule
+```
+
+---
+
+# What Happens Without a Toleration?
+
+Create a normal Deployment.
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: nginx
+
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: nginx
+
+  template:
+
+    metadata:
+      labels:
+        app: nginx
+
+    spec:
+
+      containers:
+
+      - name: nginx
+
+        image: nginx
+```
+
+Apply:
+
+```bash
+kubectl apply -f deployment.yaml
+```
+
+Result:
+
+```text
+STATUS
+
+Pending
+```
+
+Why?
+
+Because the node rejected the Pod.
+
+Describe:
+
+```bash
+kubectl describe pod <pod-name>
+```
+
+Typical event:
+
+```text
+node(s) had taint
+that the pod didn't tolerate
+```
+
+This is one of the most common Kubernetes scheduling errors.
+
+---
+
+# Add a Toleration
+
+Now update the Deployment.
+
+```yaml
+spec:
+
+  tolerations:
+
+  - key: "dedicated"
+
+    operator: "Equal"
+
+    value: "database"
+
+    effect: "NoSchedule"
+
+  containers:
+
+  - name: nginx
+
+    image: nginx
+```
+
+Now the Pod says:
+
+```text
+I understand this node is dedicated=database.
+
+I tolerate that restriction.
+```
+
+Now scheduling succeeds.
+
+---
+
+# Important
+
+A toleration **does not force** the Pod onto that node.
+
+It only allows the Pod to be scheduled there.
+
+If there are multiple eligible nodes, the scheduler may choose another one.
+
+To ensure the Pod runs on the intended node, combine a **toleration** with **Node Affinity**.
+
+---
+
+# Taint Effects
+
+There are three effects.
+
+---
+
+## 1. NoSchedule
+
+```text
+No new Pods allowed.
+```
+
+Most commonly used.
+
+---
+
+## 2. PreferNoSchedule
+
+```text
+Try not to schedule Pods.
+
+But it's okay if necessary.
+```
+
+A soft rule.
+
+---
+
+## 3. NoExecute
+
+Most powerful.
+
+```text
+No new Pods.
+
++
+
+Evict existing Pods
+```
+
+Example:
+
+```text
+Node becomes unhealthy
+
+↓
+
+Pods removed
+
+↓
+
+Moved elsewhere
+```
+
+---
+
+# Complete Example
+
+### Step 1
+
+Label the node.
+
+```bash
+kubectl label node minikube disk=ssd
+```
+
+### Step 2
+
+Taint the node.
+
+```bash
+kubectl taint node minikube \
+dedicated=database:NoSchedule
+```
+
+### Step 3
+
+Deployment:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: mysql
+
+spec:
+
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: mysql
+
+  template:
+
+    metadata:
+      labels:
+        app: mysql
+
+    spec:
+
+      affinity:
+
+        nodeAffinity:
+
+          requiredDuringSchedulingIgnoredDuringExecution:
+
+            nodeSelectorTerms:
+
+            - matchExpressions:
+
+              - key: disk
+
+                operator: In
+
+                values:
+
+                - ssd
+
+      tolerations:
+
+      - key: dedicated
+
+        operator: Equal
+
+        value: database
+
+        effect: NoSchedule
+
+      containers:
+
+      - name: mysql
+
+        image: mysql:8
+```
+
+Now:
+
+```text
+Node Affinity
+
+↓
+
+Choose SSD node
+
++
+
+Toleration
+
+↓
+
+Allowed onto dedicated node
+```
+
+This is a common production pattern.
+
+---
+
+# Remove a Taint
+
+```bash
+kubectl taint nodes minikube \
+dedicated=database:NoSchedule-
+```
+
+Notice the trailing:
+
+```text
+-
+```
+
+That removes the taint.
+
+---
+
+# Useful Commands
+
+View nodes:
+
+```bash
+kubectl get nodes
+```
+
+Describe node:
+
+```bash
+kubectl describe node minikube
+```
+
+Add taint:
+
+```bash
+kubectl taint node minikube \
+dedicated=database:NoSchedule
+```
+
+Remove taint:
+
+```bash
+kubectl taint node minikube \
+dedicated=database:NoSchedule-
+```
+
+Apply deployment:
+
+```bash
+kubectl apply -f deployment.yaml
+```
+
+Describe pod:
+
+```bash
+kubectl describe pod <pod-name>
+```
+
+---
+
+# Real Production Examples
+
+### GPU Nodes
+
+```text
+Only AI workloads.
+```
+
+---
+
+### Database Nodes
+
+```text
+Only MySQL/PostgreSQL.
+```
+
+---
+
+### Monitoring Nodes
+
+```text
+Only Prometheus/Grafana.
+```
+
+---
+
+### Logging Nodes
+
+```text
+Only Elasticsearch/Loki.
+```
+
+---
+
+# Node Affinity vs Taints
+
+| Node Affinity      | Taints            |
+| ------------------ | ----------------- |
+| Pod chooses a node | Node rejects Pods |
+| Pod preference     | Node protection   |
+| Applied to Pods    | Applied to Nodes  |
+
+---
+
+# Best Practice
+
+Production clusters often use both.
+
+```text
+Node
+
+GPU=true
+
+↓
+
+Taint
+
+gpu=true:NoSchedule
+
+↓
+
+AI Pod
+
+↓
+
+Node Affinity
+
+gpu=true
+
++
+
+Toleration
+
+gpu=true
+```
+
+This ensures:
+
+* The Pod wants a GPU node.
+* The node only accepts GPU workloads.
+
+---
+
+# Interview Questions
+
+## What is a taint?
+
+A rule applied to a node that repels Pods unless they have a matching toleration.
+
+---
+
+## What is a toleration?
+
+A rule in a Pod that allows it to be scheduled onto a tainted node.
+
+---
+
+## Does a toleration guarantee scheduling?
+
+No.
+
+It only allows scheduling.
+
+The scheduler still decides where the Pod runs.
+
+---
+
+## Difference Between Node Affinity and Taints
+
+Node Affinity expresses where a Pod wants to run.
+
+Taints protect nodes from unwanted Pods.
+
+---
+
+## Which taint effect removes existing Pods?
+
+```text
+NoExecute
+```
+
+---
+
+# Assignment
+
+### Task 1
+
+Add a taint:
+
+```bash
+kubectl taint node minikube \
+dedicated=database:NoSchedule
+```
+
+Verify:
+
+```bash
+kubectl describe node minikube
+```
+
+---
+
+### Task 2
+
+Deploy a normal application without tolerations.
+
+Observe:
+
+```bash
+kubectl get pods
+
+kubectl describe pod <pod-name>
+```
+
+Notice the scheduling failure.
+
+---
+
+### Task 3
+
+Add the matching toleration.
+
+Redeploy and confirm that the Pod can now be scheduled.
+
+---
+
+### Task 4
+
+Combine:
+
+* Node Affinity
+* Toleration
+
+Verify that the Pod is scheduled onto the intended node.
+
+---
+
+### Task 5
+
+Remove the taint:
+
+```bash
+kubectl taint node minikube \
+dedicated=database:NoSchedule-
+```
+
+Confirm that regular Pods can again be scheduled without tolerations.
+
+---
+
+# Final Summary
+
+```text
+                 Scheduler
+                     │
+     ┌───────────────┴───────────────┐
+     │                               │
+Node Affinity                  Taints
+(Pod Preference)            (Node Protection)
+     │                               │
+     └───────────────┬───────────────┘
+                     │
+               Tolerations
+                     │
+                     ▼
+             Pod Successfully Scheduled
+```
+
+---
+
+# 🎉 Congratulations!
+
+You have now completed the **core Kubernetes curriculum**:
+
+✅ Namespaces
+
+✅ Pods
+
+✅ Deployments
+
+✅ ReplicaSets
+
+✅ StatefulSets
+
+✅ DaemonSets
+
+✅ Jobs
+
+✅ CronJobs
+
+✅ Services
+
+✅ Storage (PV, PVC, StorageClass)
+
+✅ ConfigMaps
+
+✅ Secrets
+
+✅ Ingress
+
+✅ Annotations
+
+✅ Resource Requests & Limits
+
+✅ Resource Quotas
+
+✅ Liveness, Readiness & Startup Probes
+
+✅ Horizontal Pod Autoscaler (HPA)
+
+✅ Vertical Pod Autoscaler (VPA)
+
+✅ Node Affinity
+
+✅ Taints & Tolerations
+
+---
+
+# 🚀 What Comes Next?
+
+Now it's time to stop learning isolated concepts and start thinking like a Kubernetes engineer.
+
+Our next phase will be a **Production-Style 3-Tier Kubernetes Project** where we'll combine almost everything you've learned.
+
+We'll build something like this:
+
+```text
+                    Internet
+                         │
+                    Ingress
+                         │
+                    Service
+                         │
+                  Frontend (React)
+                         │
+                    Service
+                         │
+                 Backend (Laravel)
+                         │
+              ConfigMap + Secret
+                         │
+               Persistent Volume
+                         │
+              MySQL StatefulSet
+                         │
+                 PersistentVolumeClaim
+```
+
+Along the way, you'll use:
+
+* Namespaces
+* Deployments
+* StatefulSets
+* Services
+* Ingress
+* ConfigMaps
+* Secrets
+* PVCs
+* StorageClasses
+* Probes
+* Requests & Limits
+* HPA
+* Labels & Selectors
+* Rolling Updates
+
+This project will feel much closer to a real production deployment than individual exercises and will prepare you for both interviews and day-to-day Kubernetes work.
